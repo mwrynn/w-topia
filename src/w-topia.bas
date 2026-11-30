@@ -40,9 +40,11 @@ INCLUDE "num-keys.bas"
 INCLUDE "status-bar.bas"
 INCLUDE "anim.bas"
 INCLUDE "title.bas"
+INCLUDE "game-params.bas"
 
 main:
     GOSUB title_screen
+    GOSUB game_params_screen
     GOSUB init
     SCREEN map_cards
     GOSUB update_status_bar

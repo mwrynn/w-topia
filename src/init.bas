@@ -124,8 +124,7 @@ init_game_stats:  PROCEDURE
     DIM seconds_left
     DIM last_seconds_left
 
-    turns_left = HARDCODED_TURNS_LEFT
-    seconds_per_turn = HARDCODED_SECONDS_PER_TURN
+    'turns_left and seconds_per_turn are set by game_params_screen
     seconds_left = seconds_per_turn
 END
 
