@@ -28,8 +28,9 @@ init:   PROCEDURE
     DEFINE CARD_NUM_FISHING_BOAT_DEATH_ANIM, 5, fishing_boat_death_anim_bitmaps
     WAIT
 
-    DIM i 'for for loops
-    DIM p 'player index
+    DIM i, j 'for for loops
+    DIM p, other_p 'player index
+    DIM tmp1, tmp2, tmp3 'for reusable, temporary variable storage: the contract for usage is the variable's life must only be useful 1) within the scope of a single procedure 2) not cross over a GOSUB/GOTO 3) not be a "returned" or global var
 
     GOSUB init_player_colors
     GOSUB init_cursor
@@ -123,8 +124,7 @@ init_game_stats:  PROCEDURE
     DIM seconds_left
     DIM last_seconds_left
 
-    turns_left = HARDCODED_TURNS_LEFT
-    seconds_per_turn = HARDCODED_SECONDS_PER_TURN
+    'turns_left and seconds_per_turn are set by game_params_screen
     seconds_left = seconds_per_turn
 END
 

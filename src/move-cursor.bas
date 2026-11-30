@@ -99,7 +99,6 @@ move_cursor:   PROCEDURE
             'all other "boats touching opponent's parked boat" scenarios mean nothing
 
         IF current_form(p) = FORM_PT_BOAT THEN
-            'PRINT AT 8 COLOR player_color(0), "P"
             'cursor_backtab_overlaps comes from keep_boat_in_water call above
             '
             '   #cursor_backtab_overlaps will look like:

@@ -39,8 +39,12 @@ INCLUDE "build.bas"
 INCLUDE "num-keys.bas"
 INCLUDE "status-bar.bas"
 INCLUDE "anim.bas"
+INCLUDE "title.bas"
+INCLUDE "game-params.bas"
 
 main:
+    GOSUB title_screen
+    GOSUB game_params_screen
     GOSUB init
     SCREEN map_cards
     GOSUB update_status_bar
@@ -62,6 +66,7 @@ game_loop:
 
     'move cursor logic
     FOR p = 0 TO (N_PLAYERS-1)
+        other_p = p XOR 1
         GOSUB move_cursor
         GOSUB get_side_button_state
         GOSUB get_num_key_press
