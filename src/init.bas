@@ -30,6 +30,7 @@ init:   PROCEDURE
 
     DIM i, j 'for for loops
     DIM p, other_p 'player index
+    DIM tmp1, tmp2, tmp3 'for reusable, temporary variable storage: the contract for usage is the variable's life must only be useful 1) within the scope of a single procedure 2) not cross over a GOSUB/GOTO 3) not be a "returned" or global var
 
     GOSUB init_player_colors
     GOSUB init_cursor

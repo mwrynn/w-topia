@@ -340,7 +340,7 @@ build:  PROCEDURE
             GOSUB set_boat
         END IF
     ELSE 'wtf case
-        p = p 'NOOP; try ASM NOP
+        ASM NOP
     END IF
 END
 

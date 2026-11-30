@@ -9,23 +9,23 @@
 
 'defines map card constants to be used in a map
 CONST OO = 0
-CONST XX = CARD_BASELINE + 1 * CARD_MULT + TAN
-CONST AA = CARD_BASELINE + 2 * CARD_MULT + TAN
-CONST BB = CARD_BASELINE + 3 * CARD_MULT + TAN
-CONST CC = CARD_BASELINE + 4 * CARD_MULT + TAN
-CONST DD = CARD_BASELINE + 5 * CARD_MULT + TAN
-CONST EE = CARD_BASELINE + 6 * CARD_MULT + TAN
-CONST FF = CARD_BASELINE + 7 * CARD_MULT + TAN
-CONST GG = CARD_BASELINE + 8 * CARD_MULT + TAN
-CONST HH = CARD_BASELINE + 9 * CARD_MULT + TAN
-CONST II = CARD_BASELINE +10 * CARD_MULT + TAN
-CONST JJ = CARD_BASELINE +11 * CARD_MULT + TAN
-CONST KK = CARD_BASELINE +12 * CARD_MULT + TAN
-CONST LL = CARD_BASELINE +13 * CARD_MULT + TAN
-CONST MM = CARD_BASELINE +14 * CARD_MULT + TAN
-CONST NN = CARD_BASELINE +15 * CARD_MULT + TAN
-CONST PP = CARD_BASELINE +16 * CARD_MULT + TAN
-CONST QQ = CARD_BASELINE +17 * CARD_MULT + TAN
+CONST XX = CARD_BASELINE + (CARD_NUM_LAND + 0) * CARD_MULT + TAN
+CONST AA = CARD_BASELINE + (CARD_NUM_LAND + 1) * CARD_MULT + TAN
+CONST BB = CARD_BASELINE + (CARD_NUM_LAND + 2) * CARD_MULT + TAN
+CONST CC = CARD_BASELINE + (CARD_NUM_LAND + 3) * CARD_MULT + TAN
+CONST DD = CARD_BASELINE + (CARD_NUM_LAND + 4) * CARD_MULT + TAN
+CONST EE = CARD_BASELINE + (CARD_NUM_LAND + 5) * CARD_MULT + TAN
+CONST FF = CARD_BASELINE + (CARD_NUM_LAND + 6) * CARD_MULT + TAN
+CONST GG = CARD_BASELINE + (CARD_NUM_LAND + 7) * CARD_MULT + TAN
+CONST HH = CARD_BASELINE + (CARD_NUM_LAND + 8) * CARD_MULT + TAN
+CONST II = CARD_BASELINE + (CARD_NUM_LAND + 9) * CARD_MULT + TAN
+CONST JJ = CARD_BASELINE + (CARD_NUM_LAND + 10)* CARD_MULT + TAN
+CONST KK = CARD_BASELINE + (CARD_NUM_LAND + 11)* CARD_MULT + TAN
+CONST LL = CARD_BASELINE + (CARD_NUM_LAND + 12)* CARD_MULT + TAN
+CONST MM = CARD_BASELINE + (CARD_NUM_LAND + 13)* CARD_MULT + TAN
+CONST NN = CARD_BASELINE + (CARD_NUM_LAND + 14)* CARD_MULT + TAN
+CONST PP = CARD_BASELINE + (CARD_NUM_LAND + 15)* CARD_MULT + TAN
+CONST QQ = CARD_BASELINE + (CARD_NUM_LAND + 16)* CARD_MULT + TAN
 
 'useful for checking whether a card is ANY land (check the range)
 CONST FIRST_LAND = XX
@@ -73,14 +73,33 @@ map_ownership:
     DATA WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW
     DATA WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW,WW
 
-land_top_left:
-    DATA 41, 50
+' island_top_left:
+'     DATA 41, 50
 
-land_horiz_len:
-    DATA 11, 9
+' island_horiz_bound:
+'     DATA 51, 58
 
-land_vert_len:
-    DATA 7, 7
+island_vert_bound:
+    DATA 6, 6
+
+'each DATA statement is leftmost map index for player 1 followed by same for player 2
+island_left_row_index:
+    DATA 42, 50
+    DATA 61, 70
+    DATA 81, 90
+    DATA 101, 115
+    DATA 123, 136
+    DATA 144, 155
+    DATA 163, 177
+
+island_right_row_index:
+    DATA 42, 56
+    DATA 63, 76
+    DATA 83, 97
+    DATA 105, 118
+    DATA 126, 138
+    DATA 148, 158
+    DATA 171, 177
 
 DIM map_ownership_result
 DIM get_boat_ownership_result
@@ -96,26 +115,28 @@ DIM map_index_to_set_boat_at
 '   cur_x: item-per-player array: pixel coordinate of the cursor's upper left corner for, x dimension
 '   cur_y: item-per-player array: pixel coordinate of the cursor's upper left corner for, y dimension
 'RETURNS:
-'   map_tile_x: x tile index of the tile that the cursor is most closely placed over
-'   map_tile_y: y tile index of the tile that the cursor is most closely placed over
-'   map_index: derived from map_tile_x and map_tile_y, the one-dimensional index of the tile
+'   map_index: the one-dimensional index of the tile
 '       (since we need to access the data via a single index)
 'NOTES:
 '   a "tile index" refers to not a pixel coordinate, but rather the index from 0 to 19 across (x) or 0 to 11 up and down (y)
 get_map_index_at_cursor:   PROCEDURE 'translates upper-left coordinates of cursor to a map tile; estimates to closest if not exact match: e.g (17, 10) => 2, 1
-    DIM map_tile_x, map_tile_y, map_index
+    DIM map_index
+    'tmp1 is map_tile_fx, tmp2 is map_tile_y
     'map_tile_x = ((cur_x(p)-8+4) - (cur_x(p)-8+4) % 8) / 8 '8 for card size in x dimension; 4 is half of 8; minus 8 is because p_cur_x and p_cur_y are upper left
-    map_tile_x = (cur_x(p)-4) / 8 'simplified from commented out expression in immediately preceding line
+    tmp1 = (cur_x(p)-4) / 8 'simplified from commented out expression in immediately preceding line
     'map_tile_y = ((p_cur_y-8+4) - (p_cur_y-8+4) % 8) / 8 '8 for card size in y dimension; 4 is half of 8; minus 8 is because p_cur_x and p_cur_y are upper left
-    map_tile_y = (cur_y(p)-4) / 8 'simplified from commented out expression in immediately preceding line
-    map_index = (16 * map_tile_y + 4 * map_tile_y) + map_tile_x 'intybasic docs say powers of 2 mult is internally optimized as bit shifts, so this is an optimization attempt
+    tmp2 = (cur_y(p)-4) / 8 'simplified from commented out expression in immediately preceding line
+    map_index = (16 * tmp2 + 4 * tmp2) + tmp1 'intybasic docs say powers of 2 mult is internally optimized as bit shifts, so this is an optimization attempt
 END
 
 'helper macros for the complex procedure get_cursor_backtab_overlaps below
-DEF FN card_is_land(card) = (card >= CARD_NUM_FIRST_LAND_OR_BUILDING_ON_LAND) AND (card <= CARD_NUM_LAST_LAND_OR_BUILDING_ON_LAND)
-DEF FN card_is_land_for_rebel_candidate(card) = (card >= CARD_NUM_FIRST_LAND_OR_BUILDING_ON_LAND) AND (card <= CARD_NUM_LAST_LAND_OR_BUILDING_ON_LAND) AND (card <> CARD_NUM_REBEL) AND (card <> CARD_NUM_FORT)
-DEF FN is_fishing_boat(card) = (card = CARD_NUM_FISHING_BOAT)  'selected card is fishing boat (as a card, not sprite, it is parked)
-DEF FN backtab_color_is_opponents(#backtab_data, p) = (#backtab_data AND $0007) = player_index_to_opponent_color(p)
+DEF FN cardnum_from_backtab(#backtab_item) =  ((#backtab_item / 8) AND $00FF)
+DEF FN cardnum_is_land(cardnum) = (cardnum >= CARD_NUM_FIRST_LAND_OR_BUILDING) AND (cardnum <= CARD_NUM_LAST_LAND_OR_BUILDING)
+DEF FN cardnum_is_land_for_rebel_candidate(cardnum) = (cardnum >= CARD_NUM_FIRST_LAND_OR_BUILDING) AND (cardnum <= CARD_NUM_LAST_LAND_OR_BUILDING) AND (cardnum <> CARD_NUM_REBEL) AND cardnum_not_fort(cardnum)
+DEF FN cardnum_not_fort(cardnum) = (cardnum <> CARD_NUM_FORT)
+DEF FN cardnum_not_rebel(cardnum) = (cardnum <> CARD_NUM_REBEL)
+DEF FN is_fishing_boat(cardnum) = (cardnum = CARD_NUM_FISHING_BOAT)  'selected card is fishing boat (as a card, not sprite, it is parked)
+DEF FN backtab_item_color_is_opponents(#backtab_item, p) = (#backtab_item AND $0007) = player_index_to_opponent_color(p)
 DEF FN get_collision_bits(#cursor_backtab_overlaps, i1, i2) = (#cursor_backtab_overlaps OR ((i1 + i2) * 4) OR $0002)  'set bit 1 and set collision index at bit 2-9
 
 
@@ -150,22 +171,22 @@ get_cursor_backtab_overlaps:   PROCEDURE
     #cursor_backtab_overlaps = $0000
 
     '--- TOP LEFT CHECKS ---
-    DIM left_i, top_i, right_i, bottom_i, check_card
+    DIM left_i, right_i 'using tmp2 instead of bottom_i, tmp3 for top_i
     left_i = (cur_x(p) - 8) / 8       'cursor sprite's left edge index component
-    top_i = 20 * ((cur_y(p) - 8) / 8) 'cursor sprite's top edge index component; needs to be multiplied by 20 to get correct row
+    tmp3 = 20 * ((cur_y(p) - 8) / 8) 'cursor sprite's top edge index component; needs to be multiplied by 20 to get correct row
 
     '--- content at top-left corner ---
-    check_card = (#BACKTAB(top_i + left_i) / 8) AND $00FF
+    tmp1 = cardnum_from_backtab(#BACKTAB(tmp3 + left_i)) 'cardnum to check
 
     '--- land check ---
-    IF card_is_land(check_card) THEN
+    IF cardnum_is_land(tmp1) THEN
         #cursor_backtab_overlaps = $0001 'set bit 0
     END IF
 
     '--- parked fishing boat check ---
-    IF is_fishing_boat(check_card) THEN
-        IF (backtab_color_is_opponents(#BACKTAB(top_i + left_i), p)) THEN ' combining this with above expression ANDed is slow due to apparent lack of short circuiting
-            #cursor_backtab_overlaps = get_collision_bits(#cursor_backtab_overlaps, top_i, left_i)
+    IF is_fishing_boat(tmp1) THEN
+        IF (backtab_item_color_is_opponents(#BACKTAB(tmp3 + left_i), p)) THEN ' combining this with above expression ANDed is slow due to apparent lack of short circuiting
+            #cursor_backtab_overlaps = get_collision_bits(#cursor_backtab_overlaps, tmp3, left_i)
         END IF
     END IF
     '--- END TOP LEFT CHECKS ---
@@ -175,17 +196,17 @@ get_cursor_backtab_overlaps:   PROCEDURE
     'top_i already computed above in TOP LEFT CHECKS section
 
     '--- content at top-right corner ---
-    check_card = #BACKTAB(top_i + right_i)
+    tmp1 = cardnum_from_backtab(#BACKTAB(tmp3 + right_i))
 
     '--- land check ---
-    IF card_is_land(check_card) THEN
+    IF cardnum_is_land(tmp1) THEN
         #cursor_backtab_overlaps = #cursor_backtab_overlaps OR $0001 'set first bit
     END IF
 
     '--- parked fishing boat check ---
-    IF is_fishing_boat(check_card) THEN
-        IF (backtab_color_is_opponents(#BACKTAB(top_i + right_i), p)) THEN 
-            #cursor_backtab_overlaps = get_collision_bits(#cursor_backtab_overlaps, top_i, right_i)
+    IF is_fishing_boat(tmp1) THEN
+        IF (backtab_item_color_is_opponents(#BACKTAB(tmp3 + right_i), p)) THEN 
+            #cursor_backtab_overlaps = get_collision_bits(#cursor_backtab_overlaps, tmp3, right_i)
         END IF
     END IF
 
@@ -194,38 +215,38 @@ get_cursor_backtab_overlaps:   PROCEDURE
     '--- BOTTOM LEFT CHECKS ---
     'corner_check_left already computed above in TOP LEFT CHECKS section
 
-    bottom_i = 20 * ((cur_y(p) - 1) / 8) 'cursor sprite's bottom edge index component; needs to be multiplied by 20 to get correct row; simplified expr from 20 * ((p_cur_y - 8 + 7) / 8)
+    tmp2 = 20 * ((cur_y(p) - 1) / 8) 'cursor sprite's bottom edge index component; needs to be multiplied by 20 to get correct row; simplified expr from 20 * ((p_cur_y - 8 + 7) / 8)
 
     '--- content at bottom-left corner ---
-    check_card = #BACKTAB(bottom_i + left_i)
+    tmp1 = cardnum_from_backtab(#BACKTAB(tmp2 + left_i))
 
     '--- land check ---
-    IF card_is_land(check_card) THEN
+    IF cardnum_is_land(tmp1) THEN
         #cursor_backtab_overlaps = #cursor_backtab_overlaps OR $0001 'set bit 0
     END IF
 
     '--- parked fishing boat check ---
-    IF is_fishing_boat(check_card) THEN
-        IF (backtab_color_is_opponents(#BACKTAB(bottom_i + left_i), p)) THEN 
-            #cursor_backtab_overlaps = get_collision_bits(#cursor_backtab_overlaps, bottom_i, left_i)
+    IF is_fishing_boat(tmp1) THEN
+        IF (backtab_item_color_is_opponents(#BACKTAB(tmp2 + left_i), p)) THEN 
+            #cursor_backtab_overlaps = get_collision_bits(#cursor_backtab_overlaps, tmp2, left_i)
         END IF
     END IF
 
     '--- BOTTOM RIGHT CHECKS ---
-    'already have bottom_i and right_i from above
+    'already have bottom_i (tmp2) and right_i from above
 
     '--- content at bottom-left corner ---
-    check_card = #BACKTAB(bottom_i + right_i)
+    tmp1 = cardnum_from_backtab(#BACKTAB(tmp2 + right_i))
 
     '--- land check ---
-    IF card_is_land(check_card) THEN
+    IF cardnum_is_land(tmp1) THEN
         #cursor_backtab_overlaps = #cursor_backtab_overlaps OR $0001 'set bit 0
     END IF
 
     '--- parked fishing boat check ---
-    IF is_fishing_boat(check_card) THEN
-        IF (backtab_color_is_opponents(#BACKTAB(bottom_i + right_i), p)) THEN 
-             #cursor_backtab_overlaps = get_collision_bits(#cursor_backtab_overlaps, bottom_i, right_i)
+    IF is_fishing_boat(tmp1) THEN
+        IF (backtab_item_color_is_opponents(#BACKTAB(tmp2 + right_i), p)) THEN 
+             #cursor_backtab_overlaps = get_collision_bits(#cursor_backtab_overlaps, tmp2, right_i)
         END IF
     END IF
     '--- END BOTTOM RIGHT CHECKS ---
@@ -307,7 +328,7 @@ set_building:   PROCEDURE
         GOSUB has_building_or_rebel
 
         IF ret_has_building_or_rebel = 1 THEN
-          #backtab(map_index) = #backtab(map_index) AND #NEGATE_COLOR_STACK_BG_SHIFT
+            #backtab(map_index) = #backtab(map_index) AND #NEGATE_COLOR_STACK_BG_SHIFT
         END IF
     LOOP WHILE ret_has_building_or_rebel = 1
 
@@ -324,8 +345,9 @@ END
 'RETURNS
     'ret_has_building_or_rebel: 1 if a building was found at map_index, 0 if not found
 has_building_or_rebel:   PROCEDURE
-    PRINT AT 21 COLOR 7, <.3>((#backtab(map_index) / 8) AND $00FF)
-    IF (((#backtab(map_index) / 8) AND $00FF) >= CARD_NUM_FIRST_BUILDING) AND (((#backtab(map_index) / 8) AND $00FF) <= CARD_NUM_REBEL) THEN
+    tmp1 = cardnum_from_backtab(#backtab(map_index))
+    
+    IF (tmp1 >= CARD_NUM_FIRST_BUILDING) AND (tmp1 <= CARD_NUM_REBEL) THEN
     'IF (#backtab(map_index) AND #NEGATE_COLOR_STACK_BG_SHIFT) >= (CARD_BASELINE + CARD_NUM_BUILD*CARD_MULT) THEN
         ret_has_building_or_rebel = 1
         RETURN
@@ -373,40 +395,63 @@ END
     'ret_select_rebel_index
     'ret_select_rebel_index_destroyed_something
 select_rebel_index:   PROCEDURE
-    DIM n_valid_iterations, n_successes, rand_num
+    DIM n_valid_iterations, n_successes
     DIM ret_select_rebel_index, ret_select_rebel_index_destroyed_something
-    DIM selected_card
-
+    DIM selected_cardnum
+   
     n_valid_iterations = 0
     n_successes = 0
 
-    FOR i = 0 TO (land_vert_len(other_p)-1)
-        FOR j = land_top_left(other_p) TO (land_top_left(other_p) + (land_horiz_len(other_p)-1))
+    FOR i = 0 TO island_vert_bound(other_p)
+        FOR j = island_left_row_index(other_p) TO island_right_row_index(other_p)
             map_index = 20*i + j
 
-            check_card = (#backtab(map_index) / 8) AND $00FF
-            IF card_is_land_for_rebel_candidate(check_card) THEN 'rebel can wipe out buildings or empty, but not forts or rebels
-                'check if protected by FORT (TODO)
+            tmp3 = cardnum_from_backtab(#backtab(map_index)) 'tmp3 is cardnum to check
+            'IF cardnum_is_land_for_rebel_candidate(check_cardnum) THEN 'rebel can wipe out buildings or empty, but not forts or rebels
+            IF tmp3 >= CARD_NUM_FIRST_LAND_OR_BUILDING THEN 'begin optimized cardnum_is_land_for_rebel_candidate logic
+            IF tmp3 <= CARD_NUM_LAST_LAND_OR_BUILDING THEN 
+            IF cardnum_not_rebel(tmp3) THEN
+            IF cardnum_not_fort(tmp3) THEN ' end optimized cardnum_is_land_for_rebel_candidate logic
+                'check all 8 surrounding squares 😬 - nested IFs because ANDs don't short circuit; consider optimization if necessary - could put a bit in spare 2 bits in backtab loc at time of setting fort, to mark as protected
+                'TODO: HEADS UP may need to watch map_index boundaries; for the built-in maps it should be fine but if alternate maps are made that touch the screen edges, the boundaries would have to be checked
+            IF cardnum_not_fort(cardnum_from_backtab(#backtab(map_index-1))) THEN 'left
+            IF cardnum_not_fort(cardnum_from_backtab(#backtab(map_index+1))) THEN 'right
+            tmp1 = map_index-20 'map index above
+            IF cardnum_not_fort(cardnum_from_backtab(#backtab(tmp1))) THEN 'above
+            IF cardnum_not_fort(cardnum_from_backtab(#backtab(tmp1-1))) THEN 'above-and-to-left
+            IF cardnum_not_fort(cardnum_from_backtab(#backtab(tmp1+1))) THEN 'above-and-to-right
+            tmp2 = map_index+20 'map index below
+            IF cardnum_not_fort(cardnum_from_backtab(#backtab(tmp2))) THEN 'below
+            IF cardnum_not_fort(cardnum_from_backtab(#backtab(tmp2-1))) THEN 'below-and-to-left
+            IF cardnum_not_fort(cardnum_from_backtab(#backtab(tmp2+1))) THEN 'below-and-to-right
+
                 GOSUB get_map_ownership
 
                 IF map_ownership_result = other_p THEN
                     'random number between 1 and number of iterations (RANDOM(x) produces between 0 and x-1 incl.)
-                    IF RANDOM(n_valid_iterations+1) = 0 THEN
+                    n_valid_iterations = n_valid_iterations + 1
+                    IF RANDOM(n_valid_iterations) = 0 THEN
                         ret_select_rebel_index = map_index
-                        selected_card = check_card
+                        selected_cardnum = tmp3
                         n_successes = n_successes + 1
                     END IF
-                    n_valid_iterations = n_valid_iterations + 1
-                ELSE
-                    rand_num = rand_num
                 END IF
-            ELSE
-                rand_num = rand_num
+            END IF
+            END IF
+            END IF
+            END IF
+            END IF
+            END IF
+            END IF
+            END IF
+            END IF
+            END IF
+            END IF
             END IF
         NEXT j
     NEXT i
 
-    IF (selected_card >= CARD_NUM_FIRST_NON_FORT_BUILDING) AND (selected_card <= CARD_NUM_LAST_REAL_BUILDING) THEN
+    IF (selected_cardnum >= CARD_NUM_FIRST_NON_FORT_BUILDING) AND (selected_cardnum <= CARD_NUM_LAST_REAL_BUILDING) THEN
         ret_select_rebel_index_destroyed_something = 1
     ELSE
         ret_select_rebel_index_destroyed_something = 0
