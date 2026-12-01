@@ -111,6 +111,7 @@ move_cursor:   PROCEDURE
                 'only one death animation a time. if already in progress, other card boats cannot die until finished! (original game's behavior)
                 IF dying_boat_backtab_index = BACKTAB_OUT_OF_BOUNDS_INDEX THEN 'if death animation in progress already
                     dying_boat_backtab_index = (#cursor_backtab_overlaps / 4)
+                    GOSUB play_sfx_sink
                 END IF
             END IF
 
@@ -121,6 +122,7 @@ move_cursor:   PROCEDURE
                     'boom! so turn other sprite into dying fishing boat
                     other_current_form(p) = FORM_DYING_FISHING_BOAT
                     current_form(p XOR 1) = FORM_DYING_FISHING_BOAT
+                    GOSUB play_sfx_sink
                 END IF
             END IF
         ELSEIF current_form(p) = FORM_FISHING_BOAT THEN
@@ -128,6 +130,7 @@ move_cursor:   PROCEDURE
                 IF other_current_form(p) = FORM_PT_BOAT THEN 'need to check this way (fishing boat moving into PT boat) in addition to the above (PT boat moving into fishing boat) because this proc has a quick exit if disc not pressed; therefore if a fishing boat moves into a stationary PT boat, the above collision detection logic will miss it
                     current_form(p) = FORM_DYING_FISHING_BOAT
                     other_current_form(p XOR 1) = FORM_DYING_FISHING_BOAT
+                    GOSUB play_sfx_sink
                 END IF
             END IF
         END IF 

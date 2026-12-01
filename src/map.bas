@@ -103,9 +103,7 @@ island_right_row_index:
 
 DIM map_ownership_result
 DIM get_boat_ownership_result
-DIM ret_has_building_or_rebel
 DIM building_index
-DIM ret_is_dock_tile_occupied
 DIM map_index_to_set_boat_at
 
 'PROCEDURE get_map_index_at_cursor: gets the map tile that the cursor is most closely placed over
@@ -131,7 +129,8 @@ END
 
 'helper macros for the complex procedure get_cursor_backtab_overlaps below
 DEF FN cardnum_from_backtab(#backtab_item) =  ((#backtab_item / 8) AND $00FF)
-DEF FN cardnum_is_land(cardnum) = (cardnum >= CARD_NUM_FIRST_LAND_OR_BUILDING) AND (cardnum <= CARD_NUM_LAST_LAND_OR_BUILDING)
+DEF FN cardnum_is_destroy_building_anim(cardnum) = (cardnum >= CARD_NUM_DESTROY_BUILDING_ANIM) AND (cardnum <= CARD_NUM_LAST_MATERIALIZE_REBEL_ANIM) 'a building crumbling or a rebel materializing (see destroy-building-anim.bas); their cards come one after the other
+DEF FN cardnum_is_land(cardnum) = ((cardnum >= CARD_NUM_FIRST_LAND_OR_BUILDING) AND (cardnum <= CARD_NUM_LAST_LAND_OR_BUILDING)) OR cardnum_is_destroy_building_anim(cardnum) 'a building crumbling (see destroy-building-anim.bas) is still land
 DEF FN cardnum_is_land_for_rebel_candidate(cardnum) = (cardnum >= CARD_NUM_FIRST_LAND_OR_BUILDING) AND (cardnum <= CARD_NUM_LAST_LAND_OR_BUILDING) AND (cardnum <> CARD_NUM_REBEL) AND cardnum_not_fort(cardnum)
 DEF FN cardnum_not_fort(cardnum) = (cardnum <> CARD_NUM_FORT)
 DEF FN cardnum_not_rebel(cardnum) = (cardnum <> CARD_NUM_REBEL)
@@ -277,6 +276,14 @@ END
     'get_boat_ownership_result: the owner bits: 0 = player 0, 1 = player 1; -1 means no boat at map_index
 '''
 get_boat_ownership: PROCEDURE
+    'only a boat has an owner by its color: buildings, crops and rebels have their own colors, which a player's color
+    'can match (e.g. a dark green player and crops), and so can water (0, black)
+    tmp1 = cardnum_from_backtab(#backtab(map_index))
+    IF tmp1 < CARD_NUM_PT_BOAT OR tmp1 > CARD_NUM_FISHING_BOAT THEN
+        get_boat_ownership_result = -1
+        RETURN
+    END IF
+
     ' last 4 bits in backtab are color; used to determine player
     FOR i = 0 TO (N_PLAYERS-1)
         IF (#backtab(map_index) AND 7) = player_color(i) THEN
@@ -315,7 +322,7 @@ set_building:   PROCEDURE
     'put map_index back to where we want to set the new building
     map_index = map_index + 1
 
-    IF ret_has_building_or_rebel THEN 'previous card has a building
+    IF result THEN 'previous card has a building
         'set the new building at map_index with background bit off
         #backtab(map_index) = (CARD_BASELINE + (CARD_NUM_BUILD + building_index) * CARD_MULT + build_colors(building_index)) AND #NEGATE_COLOR_STACK_BG_SHIFT
     ELSE
@@ -327,12 +334,51 @@ set_building:   PROCEDURE
         map_index = map_index + 1
         GOSUB has_building_or_rebel
 
-        IF ret_has_building_or_rebel = 1 THEN
+        IF result = 1 THEN
             #backtab(map_index) = #backtab(map_index) AND #NEGATE_COLOR_STACK_BG_SHIFT
         END IF
-    LOOP WHILE ret_has_building_or_rebel = 1
+    LOOP WHILE result = 1
 
     #backtab(map_index) = #backtab(map_index) OR #COLOR_STACK_BG_SHIFT
+END
+
+'''
+
+'PROCEDURE remove_building: removes a building (or crop or rebel) from #backtab, putting back the original land card
+'   this is the opposite of set_building, including its background bit logic. a card's background bit is on when
+'   it has a building and the previous card doesn't, or the other way around; so the removed card and the card after it
+'   are the only ones that can change (same as the original game's L_571C)
+'PRECONDITIONS:
+    'map_index is the index of a building, crop or rebel
+'PARAMETERS:
+    'map_index: the one-dimensional index of the tile in the map to remove the building from
+'RETURNS:
+    'nothing
+'MODIFIES:
+    '#backtab at map_index and map_index + 1
+remove_building:    PROCEDURE
+    'put back the original land card, with background bit on only if the previous card has a building
+    map_index = map_index - 1
+    GOSUB has_building_or_rebel
+    map_index = map_index + 1
+
+    IF result THEN
+        #backtab(map_index) = map_cards(map_index) OR #COLOR_STACK_BG_SHIFT
+    ELSE
+        #backtab(map_index) = map_cards(map_index)
+    END IF
+
+    'next card: background bit on only if it has a building, now that this card doesn't
+    map_index = map_index + 1
+    GOSUB has_building_or_rebel
+
+    IF result THEN
+        #backtab(map_index) = #backtab(map_index) OR #COLOR_STACK_BG_SHIFT
+    ELSE
+        #backtab(map_index) = #backtab(map_index) AND #NEGATE_COLOR_STACK_BG_SHIFT
+    END IF
+
+    map_index = map_index - 1 'put map_index back
 END
 
 '''
@@ -343,16 +389,20 @@ END
 'PARAMETERS
     'map_index: the backtab index for which to check for a building
 'RETURNS
-    'ret_has_building_or_rebel: 1 if a building was found at map_index, 0 if not found
+    'result: 1 if a building was found at map_index, 0 if not found (the shared result variable; see init.bas)
 has_building_or_rebel:   PROCEDURE
     tmp1 = cardnum_from_backtab(#backtab(map_index))
     
     IF (tmp1 >= CARD_NUM_FIRST_BUILDING) AND (tmp1 <= CARD_NUM_REBEL) THEN
     'IF (#backtab(map_index) AND #NEGATE_COLOR_STACK_BG_SHIFT) >= (CARD_BASELINE + CARD_NUM_BUILD*CARD_MULT) THEN
-        ret_has_building_or_rebel = 1
+        result = 1
         RETURN
     END IF
-    ret_has_building_or_rebel = 0
+    IF cardnum_is_destroy_building_anim(tmp1) THEN 'a building crumbling (see destroy-building-anim.bas) still counts until it's gone, so its color stack bit stays right, and nothing can be built there yet
+        result = 1
+        RETURN
+    END IF
+    result = 0
 END 
 
 'PROCEDURE is_dock_tile_occupied: checks whether the dock tile is already occupied by a boat
@@ -361,13 +411,13 @@ END
 'PARAMETERS
     'dock_map_index: item-per-player array: index (not pixel location) of the dock to check 
 'RETURNS
-    'ret_is_dock_tile_occupied: 1 if a boat was found at the dock position, 0 if not found
+    'result: 1 if a boat was found at the dock position, 0 if not found (the shared result variable; see init.bas)
 
 is_dock_tile_occupied:  PROCEDURE
-    IF #backtab(dock_map_index(p)) = OO THEN
-        ret_is_dock_tile_occupied = 0
+    IF (#backtab(dock_map_index(p)) AND #NEGATE_COLOR_STACK_BG_SHIFT) = OO THEN 'water; it can have the background bit on, if the square before it has a building
+        result = 0
     ELSE
-        ret_is_dock_tile_occupied = 1
+        result = 1
     END IF 
 END
 
@@ -382,7 +432,8 @@ END
 'MODIFIES:
 '   #backtab state to set the boat indicated by building_index at dock_map_index(p)
 set_boat:   PROCEDURE
-    #backtab(map_index_to_set_boat_at) = (CARD_BASELINE + (CARD_NUM_BUILD + building_index) * CARD_MULT + player_index_to_color(p)) AND #NEGATE_COLOR_STACK_BG_SHIFT
+    'keep the water's background bit: it's on if the square before it has a building (see set_building)
+    #backtab(map_index_to_set_boat_at) = (#backtab(map_index_to_set_boat_at) AND #COLOR_STACK_BG_SHIFT) OR (CARD_BASELINE + (CARD_NUM_BUILD + building_index) * CARD_MULT + player_index_to_color(p))
 END
 
 'find available space for rebel in opponent's land
@@ -392,19 +443,21 @@ END
     '#backtab has been loaded with map
 'PARAMETERS
 'RETURNS:
-    'ret_select_rebel_index
-    'ret_select_rebel_index_destroyed_something
+    'ret_select_rebel_index: the square, or BACKTAB_OUT_OF_BOUNDS_INDEX if there's no valid square
+    'result: 1 if the rebel lands on (destroys) a building, 0 if not (the shared result variable; see init.bas)
 select_rebel_index:   PROCEDURE
     DIM n_valid_iterations, n_successes
-    DIM ret_select_rebel_index, ret_select_rebel_index_destroyed_something
+    DIM ret_select_rebel_index
     DIM selected_cardnum
    
     n_valid_iterations = 0
     n_successes = 0
+    ret_select_rebel_index = BACKTAB_OUT_OF_BOUNDS_INDEX 'stays this if no square is valid (e.g. forts protect the whole island)
+    selected_cardnum = 0 'so result is 0 then too
 
     FOR i = 0 TO island_vert_bound(other_p)
-        FOR j = island_left_row_index(other_p) TO island_right_row_index(other_p)
-            map_index = 20*i + j
+        FOR j = island_left_row_index(i * N_PLAYERS + other_p) TO island_right_row_index(i * N_PLAYERS + other_p) 'this row's DATA line, other_p's entry
+            map_index = j 'the row index DATA is map indexes already
 
             tmp3 = cardnum_from_backtab(#backtab(map_index)) 'tmp3 is cardnum to check
             'IF cardnum_is_land_for_rebel_candidate(check_cardnum) THEN 'rebel can wipe out buildings or empty, but not forts or rebels
@@ -452,8 +505,8 @@ select_rebel_index:   PROCEDURE
     NEXT i
 
     IF (selected_cardnum >= CARD_NUM_FIRST_NON_FORT_BUILDING) AND (selected_cardnum <= CARD_NUM_LAST_REAL_BUILDING) THEN
-        ret_select_rebel_index_destroyed_something = 1
+        result = 1
     ELSE
-        ret_select_rebel_index_destroyed_something = 0
+        result = 0
     END IF
 END

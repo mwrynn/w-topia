@@ -156,16 +156,14 @@ END
 attempt_to_select_boat:  PROCEDURE
     GOSUB can_select_boat_at_cursor
 
-    DIM can_select_boat_at_cursor_result
     DIM get_boat_type_at_cursor_result
-    DIM can_leave_boat_at_cursor_result
 
-    IF can_select_boat_at_cursor_result = 1 THEN
+    IF result = 1 THEN
          'change form and remove boat from map and have fun!
         GOSUB get_boat_type_at_cursor
         current_form(p) = get_boat_type_at_cursor_result
         other_current_form(p XOR 1) = current_form(p)
-        #backtab(map_index) = OO
+        #backtab(map_index) = #backtab(map_index) AND #COLOR_STACK_BG_SHIFT 'water, keeping the background bit (see set_boat)
         '"snap" current coordinates into place so that boat is not skewed - place at the top-left of selected "tile"
         'TODO: might want to move this map math to map.bas
         cur_x(p) = (map_index % 20 + 1) * 8
@@ -205,7 +203,7 @@ END
 attempt_to_switch_to_cursor:  PROCEDURE
     GOSUB can_leave_boat_at_cursor
 
-    IF can_leave_boat_at_cursor_result = 0 THEN
+    IF result = 0 THEN
         GOSUB invalid_key_press
         RETURN 
     END IF
@@ -235,16 +233,16 @@ END
     'cur_x: item-per-player array: map pixel in x dimension (practically speaking, this is the top-left pixel of the cursor)
     'cur_y: item-per-player array: map pixel in y dimension (practically speaking, this is the top-left pixel of the cursor)
 'RETURNS:
-    'can_select_boat_at_cursor_result: 0 if cannot select boat, 1 if can select boat
+    'result: 0 if cannot select boat, 1 if can select boat (the shared result variable; see init.bas)
 can_select_boat_at_cursor:    PROCEDURE
     GOSUB get_map_index_at_cursor
     GOSUB get_boat_ownership
 
     IF get_boat_ownership_result = p THEN
-        can_select_boat_at_cursor_result = 1
+        result = 1
         RETURN
     END IF
-    can_select_boat_at_cursor_result = 0
+    result = 0
 END
 
 '''
@@ -259,16 +257,16 @@ END
     'cur_x: item-per-player array: map pixel in x dimension (practically speaking, this is the top-left pixel of the cursor)
     'cur_y: item-per-player array: map pixel in y dimension (practically speaking, this is the top-left pixel of the cursor)
 'RETURNS:
-    'can_leave_boat_at_cursor_result: 0 if cannot select boat, 1 if can select boat
+    'result: 0 if cannot select boat, 1 if can select boat (the shared result variable; see init.bas)
 can_leave_boat_at_cursor:    PROCEDURE
     GOSUB get_boat_type_at_cursor
 
     IF get_boat_type_at_cursor_result = FORM_PT_BOAT OR get_boat_type_at_cursor_result = FORM_FISHING_BOAT THEN
-        can_leave_boat_at_cursor_result = 0
+        result = 0
         RETURN
     END IF
 
-    can_leave_boat_at_cursor_result = 1
+    result = 1
 END
 
 '''
@@ -308,13 +306,11 @@ END
 'assumes that having enough money (#p_money) has already been checked
 'deducts money from #p_money; after calling this, caller must set #p[1|2]_money accordingly
 build:  PROCEDURE
-    DIM can_build_at_cursor_result
-    DIM can_build_at_dock_result
     'any building case
     building_index = registered_command(p) - 1
     IF registered_command(p) >= KEY_FORT AND registered_command(p) <= KEY_HOUSE THEN 
         GOSUB can_build_at_cursor
-        IF can_build_at_cursor_result THEN
+        IF result THEN
             #money(p) = #money(p) - build_costs(building_index)         
             GOSUB set_building
         ELSE
@@ -322,19 +318,32 @@ build:  PROCEDURE
         END IF
     ELSEIF registered_command(p) = KEY_REBEL THEN
         GOSUB select_rebel_index
+        IF ret_select_rebel_index = BACKTAB_OUT_OF_BOUNDS_INDEX THEN 'nowhere on the opponent's island the rebel can go
+            GOSUB invalid_key_press
+            RETURN
+        END IF
         map_index = ret_select_rebel_index
         '#money(p) = #money(p) - build_costs(building_index)
 
-        IF ret_select_rebel_index_destroyed_something THEN
-            GOSUB play_sound_destroy
-            'make destruction sound here
-        END IF
+        IF result THEN 'the rebel lands on a building, destroying it
+            GOSUB play_sfx_smite
 
-        GOSUB set_building
+            IF #feature_flags AND FEATURE_BUILDING_ANIMS THEN
+                GOSUB start_rebel_destroy_building_anim 'it crumbles, then the rebel materializes, and is set when it's done
+            ELSE
+                GOSUB set_building
+            END IF
+        ELSE 'the rebel lands on an empty square
+            GOSUB set_building
+            IF #feature_flags AND FEATURE_BUILDING_ANIMS THEN 'it materializes
+                map_index = ret_select_rebel_index 'set_building moves map_index along to check the cards after it
+                GOSUB start_rebel_materialize_anim
+            END IF
+        END IF
     ELSEIF registered_command(p) = KEY_PT_BOAT OR registered_command(p) = KEY_FISHING_BOAT THEN
         GOSUB can_build_at_dock
 
-        IF can_build_at_dock_result THEN
+        IF result THEN
             #money(p) = #money(p) - build_costs(building_index)
             map_index_to_set_boat_at = dock_map_index(p)
             GOSUB set_boat
@@ -361,7 +370,7 @@ END
     'cur_x: item-per-player array: map pixel in x dimension (practically speaking, this is tbe top-left pixel of the cursor)
     'cur_y: item-per-player array: map pixel in y dimension (practically speaking, this is tbe top-left pixel of the cursor)
 'RETURNS:
-    'can_build_at_cursor_result (1/0)
+    'result (1/0) (the shared result variable; see init.bas)
 can_build_at_cursor:    PROCEDURE
 
     IF registered_command(p) >= KEY_FORT AND registered_command(p) <= KEY_HOUSE THEN 'any "building" i.e. not a boat/rebel, must be on land owned by player
@@ -371,15 +380,15 @@ can_build_at_cursor:    PROCEDURE
         IF map_ownership_result = p THEN
             'verify no building preexists at location
             GOSUB has_building_or_rebel
-            IF NOT ret_has_building_or_rebel THEN
-                can_build_at_cursor_result = 1
+            IF result = 0 THEN 'not IF NOT result: NOT is bitwise, so NOT 1 is $FFFE, which is still true
+                result = 1
                 RETURN
             END IF
         'ELSE
             'PRINT AT 8 COLOR player_color(p), "can-build-1c"
         END IF
     END IF
-    can_build_at_cursor_result = 0
+    result = 0
 END
 
 'does not consider cost
@@ -399,20 +408,20 @@ END
     'registered_command: item-per-player array: command indicating what is being attempted to build (or other command)
     'dock_map_index: item-per-player array: dock location (not pixels but "tile")
 'RETURNS:
-    'can_build_at_dock_result (1/0)
+    'result (1/0) (the shared result variable; see init.bas)
 
 can_build_at_dock:    PROCEDURE
     IF registered_command(p) = KEY_PT_BOAT OR registered_command(p) = KEY_FISHING_BOAT THEN    
         GOSUB is_dock_tile_occupied
-        IF ret_is_dock_tile_occupied = 1 THEN
-            'PRINT AT 23 COLOR player_color(p), <.3>ret_is_dock_tile_occupied
-            can_build_at_dock_result = 0
+        IF result = 1 THEN
+            'PRINT AT 23 COLOR player_color(p), <.3>result
+            result = 0
             RETURN
         END IF
-        can_build_at_dock_result = 1
+        result = 1
         RETURN
     END IF
-    can_build_at_dock_result = 0
+    result = 0
 END
 
 'PROCEDURE invalid_key_press: resets variables pertaining to an invalid key press

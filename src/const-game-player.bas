@@ -13,7 +13,7 @@ cur_starting_x: 'pixel index for starting location (x coord), indexed by player 
 cur_starting_y: 'pixel index for starting location (y coord), indexed by player index
 	DATA 20,20
 
-player_default_color:
+player_default_color: 'can be changed on the options screen (see options.bas)
     DATA DARK_GREEN, RED
 
 CONST STARTING_MONEY = 500 'in original game this is 100

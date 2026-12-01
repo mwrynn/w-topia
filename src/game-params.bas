@@ -24,12 +24,31 @@ CONST PARAMS_LENGTH_MIN = 30
 CONST PARAMS_LENGTH_MAX = 120
 CONST PARAMS_LENGTH_MAX_DIGITS = 3
 
+'relaxed ranges, for both, when FEATURE_RELAXED_TURNS is on (see options.bas): up to 255, since turns_left and
+'seconds_per_turn are 8-bit
+CONST PARAMS_RELAXED_MIN = 1
+CONST PARAMS_RELAXED_MAX = 255
+CONST PARAMS_RELAXED_MAX_DIGITS = 3
+
+'to save memory, this screen borrows variables from the game that aren't in use yet (init sets them all up for the game
+'afterward), like the title screen does:
+'   key_pressed(0): key pressed (see get_params_key_press)
+'   last_num_key_pressed(0): key pressed the frame before
+'   dying_boat_backtab_index: screen position of the 3-wide right-aligned field to show the number in
+'   registered_command(0): max number of digits that may be entered
+'   backtab_anim_frame: number of digits entered so far
+'   backtab_anim_frame_timer: 1 once ENTER is pressed
+'   seconds_left: 1 if the number entered is in range
+'   #score(PARAMS_NUMBER_INDEX): the number entered
+CONST PARAMS_NUMBER_INDEX = 0
+
 'PROCEDURE game_params_screen: prompts for term of office (number of turns), then turn length (seconds per turn)
+'   the ranges are the original game's, or 1 to 255 for both if FEATURE_RELAXED_TURNS is on
 '   accepted digits and ENTER get a click; out of range values get a bzzt and the prompt starts over, like the original game:
 '       bad term of office clears the whole screen
 '       bad turn length clears only the lower half (term of office stays on screen)
 'PRECONDITIONS:
-'   none
+'   #feature_flags is set (see init_feature_flags)
 'PARAMETERS:
 '   none
 'RETURNS:
@@ -38,30 +57,35 @@ CONST PARAMS_LENGTH_MAX_DIGITS = 3
 'NOTES:
 '   init must be called afterward, since it does the CLS and MODE for the game screen
 game_params_screen:  PROCEDURE
-    DIM params_is_valid
-    DIM #params_number
-    DIM params_input_pos, params_max_digits
-
     MODE 0, BLUE, BLUE, BLUE, BLUE
 
     'term of office
     DO
         CLS
+        GOSUB update_sfx 'sounds play in the background (e.g. the bzzt that started this prompt over)
         WAIT
         PRINT AT PARAMS_POS_TERM_PROMPT COLOR BLACK, "TERM OF OFFICE:"
-        params_input_pos = PARAMS_POS_TERM_INPUT
-        params_max_digits = PARAMS_TERM_MAX_DIGITS
+        dying_boat_backtab_index = PARAMS_POS_TERM_INPUT
+        IF #feature_flags AND FEATURE_RELAXED_TURNS THEN
+            registered_command(0) = PARAMS_RELAXED_MAX_DIGITS
+        ELSE
+            registered_command(0) = PARAMS_TERM_MAX_DIGITS
+        END IF
         GOSUB get_params_number
 
-        params_is_valid = (#params_number >= PARAMS_TERM_MIN) AND (#params_number <= PARAMS_TERM_MAX)
-        IF params_is_valid = 0 THEN
+        IF #feature_flags AND FEATURE_RELAXED_TURNS THEN
+            seconds_left = (#score(PARAMS_NUMBER_INDEX) >= PARAMS_RELAXED_MIN) AND (#score(PARAMS_NUMBER_INDEX) <= PARAMS_RELAXED_MAX)
+        ELSE
+            seconds_left = (#score(PARAMS_NUMBER_INDEX) >= PARAMS_TERM_MIN) AND (#score(PARAMS_NUMBER_INDEX) <= PARAMS_TERM_MAX)
+        END IF
+        IF seconds_left = 0 THEN
             GOSUB play_sound_bzzt
         ELSE
             GOSUB play_sound_click
         END IF
-    LOOP WHILE params_is_valid = 0
+    LOOP WHILE seconds_left = 0
 
-    turns_left = #params_number
+    turns_left = #score(PARAMS_NUMBER_INDEX)
 
     'turn length
     DO
@@ -69,72 +93,74 @@ game_params_screen:  PROCEDURE
             #backtab(i) = 0
         NEXT i
         PRINT AT PARAMS_POS_LENGTH_PROMPT COLOR BLACK, "TURN LENGTH:"
-        params_input_pos = PARAMS_POS_LENGTH_INPUT
-        params_max_digits = PARAMS_LENGTH_MAX_DIGITS
+        dying_boat_backtab_index = PARAMS_POS_LENGTH_INPUT
+        registered_command(0) = PARAMS_LENGTH_MAX_DIGITS 'same as PARAMS_RELAXED_MAX_DIGITS
         GOSUB get_params_number
 
-        params_is_valid = (#params_number >= PARAMS_LENGTH_MIN) AND (#params_number <= PARAMS_LENGTH_MAX)
-        IF params_is_valid = 0 THEN
+        IF #feature_flags AND FEATURE_RELAXED_TURNS THEN
+            seconds_left = (#score(PARAMS_NUMBER_INDEX) >= PARAMS_RELAXED_MIN) AND (#score(PARAMS_NUMBER_INDEX) <= PARAMS_RELAXED_MAX)
+        ELSE
+            seconds_left = (#score(PARAMS_NUMBER_INDEX) >= PARAMS_LENGTH_MIN) AND (#score(PARAMS_NUMBER_INDEX) <= PARAMS_LENGTH_MAX)
+        END IF
+        IF seconds_left = 0 THEN
             GOSUB play_sound_bzzt
         ELSE
             GOSUB play_sound_click
         END IF
-    LOOP WHILE params_is_valid = 0
+    LOOP WHILE seconds_left = 0
 
-    seconds_per_turn = #params_number
+    seconds_per_turn = #score(PARAMS_NUMBER_INDEX)
 
     'wait for release so that the ENTER press doesn't carry over into the game
     DO
+        GOSUB update_sfx
         WAIT
     LOOP WHILE CONT <> 0
 END
 
 'PROCEDURE get_params_number: reads a number from the keypad of either controller, one digit at a time, until ENTER is pressed
 '   each digit appears as it is entered; CLEAR erases what has been entered so far
-'   digits beyond params_max_digits are ignored
+'   digits beyond registered_command(0) are ignored
 'PRECONDITIONS:
 '   none
 'PARAMETERS:
-'   params_input_pos: screen position of the 3-wide right-aligned field to show the number in
-'   params_max_digits: max number of digits that may be entered
+'   dying_boat_backtab_index: screen position of the 3-wide right-aligned field to show the number in
+'   registered_command(0): max number of digits that may be entered
 'RETURNS:
-'   #params_number: the number entered (0 if ENTER pressed with no digits)
+'   #score(PARAMS_NUMBER_INDEX): the number entered (0 if ENTER pressed with no digits)
 get_params_number:  PROCEDURE
-    DIM params_n_digits
-    DIM params_key, params_last_key
-    DIM params_entered
-
-    #params_number = 0
-    params_n_digits = 0
-    params_entered = 0
+    #score(PARAMS_NUMBER_INDEX) = 0
+    backtab_anim_frame = 0
+    backtab_anim_frame_timer = 0
 
     GOSUB get_params_key_press
-    params_last_key = params_key 'so that a key still held from before (e.g. ENTER for the previous prompt) is not taken as a new press
+    last_num_key_pressed(0) = key_pressed(0) 'so that a key still held from before (e.g. ENTER for the previous prompt) is not taken as a new press
 
     DO
+        GOSUB update_sfx
         WAIT
         GOSUB get_params_key_press
 
-        IF params_key <> params_last_key THEN 'only act on a new key press
-            IF params_key <= 9 THEN
-                IF params_n_digits < params_max_digits THEN
-                    #params_number = #params_number * 10 + params_key
-                    params_n_digits = params_n_digits + 1
-                    PRINT AT params_input_pos COLOR BLACK, <.3>#params_number
+        IF key_pressed(0) <> last_num_key_pressed(0) THEN 'only act on a new key press
+            IF key_pressed(0) <= 9 THEN
+                IF backtab_anim_frame < registered_command(0) THEN
+                    #score(PARAMS_NUMBER_INDEX) = #score(PARAMS_NUMBER_INDEX) * 10 + key_pressed(0)
+                    backtab_anim_frame = backtab_anim_frame + 1
+                    PRINT AT dying_boat_backtab_index COLOR BLACK, <.3>#score(PARAMS_NUMBER_INDEX)
                     GOSUB play_sound_click
                 END IF
-            ELSEIF params_key = KEY_CLEAR THEN
-                #params_number = 0
-                params_n_digits = 0
-                PRINT AT params_input_pos COLOR BLACK, "   "
+            ELSEIF key_pressed(0) = KEY_CLEAR THEN
+                #score(PARAMS_NUMBER_INDEX) = 0
+                backtab_anim_frame = 0
+                PRINT AT dying_boat_backtab_index COLOR BLACK, "   "
                 GOSUB play_sound_click
-            ELSEIF params_key = KEY_ENTER THEN
-                params_entered = 1
+            ELSEIF key_pressed(0) = KEY_ENTER THEN
+                backtab_anim_frame_timer = 1
             END IF
 
-            params_last_key = params_key
+            last_num_key_pressed(0) = key_pressed(0)
         END IF
-    LOOP WHILE params_entered = 0
+    LOOP WHILE backtab_anim_frame_timer = 0
 END
 
 'PROCEDURE get_params_key_press: gets the key pressed on either controller's keypad (the original game takes input from either)
@@ -143,10 +169,10 @@ END
 'PARAMETERS:
 '   none
 'RETURNS:
-'   params_key: 0-9 for numbers, 10=clear, 11=enter, 12=nothing pressed
+'   key_pressed(0): 0-9 for numbers, 10=clear, 11=enter, 12=nothing pressed
 get_params_key_press:   PROCEDURE
-    params_key = CONT1.key
-    IF params_key = KEY_NOTHING THEN
-        params_key = CONT2.key
+    key_pressed(0) = CONT1.key
+    IF key_pressed(0) = KEY_NOTHING THEN
+        key_pressed(0) = CONT2.key
     END IF
 END

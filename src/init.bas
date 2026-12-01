@@ -25,11 +25,24 @@ init:   PROCEDURE
     WAIT
     DEFINE CARD_NUM_BUILD, 9, build_bitmaps
     WAIT
-    DEFINE CARD_NUM_FISHING_BOAT_DEATH_ANIM, 5, fishing_boat_death_anim_bitmaps
+    DEFINE CARD_NUM_DESTROY_FISHING_BOAT_ANIM, 5, destroy_fishing_boat_anim_bitmaps
+    WAIT
+    DEFINE CARD_NUM_RAIN_CLOUD, 10, rain_cloud_bitmaps
+    WAIT
+    DEFINE CARD_NUM_HURRICANE, 12, hurricane_bitmaps
+    WAIT
+    DEFINE CARD_NUM_DESTROY_BUILDING_ANIM, 6, destroy_building_anim_bitmaps
+    WAIT
+    DEFINE CARD_NUM_MATERIALIZE_REBEL_ANIM, 4, materialize_rebel_anim_bitmaps
     WAIT
 
     DIM i, j 'for for loops
     DIM p, other_p 'player index
+    DIM result 'shared return value for several yes/no procedures (see the RETURNS of has_building_or_rebel, is_dock_tile_occupied,
+               'select_rebel_index, can_build_at_cursor, can_build_at_dock, can_select_boat_at_cursor, can_leave_boat_at_cursor).
+               'CAREFUL: any procedure that sets result overwrites the value from any other one, so a caller must use result right
+               'after the GOSUB that sets it, before any other GOSUB. before making a new procedure return result, check every
+               'caller (and the callers' callers) to make sure it can't overwrite a result that's still needed
     DIM tmp1, tmp2, tmp3 'for reusable, temporary variable storage: the contract for usage is the variable's life must only be useful 1) within the scope of a single procedure 2) not cross over a GOSUB/GOTO 3) not be a "returned" or global var
 
     GOSUB init_player_colors
@@ -39,19 +52,44 @@ init:   PROCEDURE
     GOSUB init_num_key_states
     GOSUB init_dock_map_indexes
     GOSUB init_misc
+    GOSUB init_weather
+    GOSUB init_destroy_building_anims
+END
+
+'PROCEDURE init_feature_flags: sets the feature flags to their defaults; called once at startup, before the title screen,
+'   since the options screen (see options.bas) can change them before the game starts
+'PRECONDITIONS:
+'   none
+'RETURNS:
+'   #feature_flags
+init_feature_flags: PROCEDURE
+    DIM #feature_flags 'which optional features are on; each bit is one feature (see the FEATURE_ constants in const-game-misc.bas)
+    #feature_flags = FEATURE_FLAGS_DEFAULT
+END
+
+'PROCEDURE init_player_default_colors: sets each player's color to the default; called once at startup, before the title
+'   screen, since the options screen (see options.bas) can change them before the game starts (init_player_colors then
+'   sets up the rest of the color data from them)
+'PRECONDITIONS:
+'   none
+'RETURNS:
+'   player_color
+init_player_default_colors: PROCEDURE
+    DIM player_color(N_PLAYERS)
+    FOR i = 0 TO (N_PLAYERS-1)
+        player_color(i) = player_default_color(i)
+    NEXT i
 END
 
 'set up color data including high and low bits for both players; used in SPRITE call
 init_player_colors: PROCEDURE
-    DIM player_color(N_PLAYERS)
     DIM player_color_high_bit(N_PLAYERS)
     DIM player_color_low_bits(N_PLAYERS)
     DIM player_index_to_color(N_PLAYERS)
     DIM player_index_to_opponent_color(2)
 
+    'player_color is already set: by init_player_default_colors, and maybe changed on the options screen
     FOR i = 0 TO (N_PLAYERS-1)
-        player_color(i) = player_default_color(i)
-
         IF player_color(i) > $7 THEN
             player_color_high_bit(i) = 1
             player_color_low_bits(i) = player_color(i) AND $7
@@ -101,7 +139,7 @@ END
 
 init_player_stats:  PROCEDURE
     DIM #money(N_PLAYERS)
-    DIM #score(N_PLAYERS)
+    DIM #score(N_PLAYERS) 'also borrowed by the parameters screen (see game-params.bas)
     DIM #population(N_PLAYERS)
     DIM #last_turns_score(N_PLAYERS)
     DIM anim_frame(N_PLAYERS)
@@ -121,7 +159,7 @@ init_game_stats:  PROCEDURE
     DIM turns_left
     DIM last_turns_left
     DIM seconds_per_turn
-    DIM seconds_left
+    DIM seconds_left 'also borrowed by the screens before the game (see title.bas, options.bas, game-params.bas)
     DIM last_seconds_left
 
     'turns_left and seconds_per_turn are set by game_params_screen
@@ -135,17 +173,11 @@ init_misc:  PROCEDURE
     UNSIGNED #tmp_frame
     #tmp_frame = 0
     CONST BACKTAB_OUT_OF_BOUNDS_INDEX = 240
-    DIM dying_boat_backtab_index
+    DIM dying_boat_backtab_index 'also borrowed by the options and parameters screens (see options.bas, game-params.bas)
     dying_boat_backtab_index = BACKTAB_OUT_OF_BOUNDS_INDEX
-    DIM backtab_anim_frame, backtab_anim_frame_timer
+    DIM backtab_anim_frame, backtab_anim_frame_timer 'also borrowed by the options and parameters screens (see options.bas, game-params.bas)
     backtab_anim_frame = 0
     backtab_anim_frame_timer = 0
-    DIM frames_per_sec
-    IF NTSC THEN
-        frames_per_sec = 60
-    ELSE
-        frames_per_sec = 50
-    END IF
     
     DIM cont_input(N_PLAYERS)
     DIM cont_input_key(N_PLAYERS)
@@ -156,13 +188,13 @@ init_misc:  PROCEDURE
     DIM should_show_population(N_PLAYERS)
     DIM should_show_last_turns_score(N_PLAYERS)
     DIM side_button_state(N_PLAYERS)
-    DIM last_num_key_pressed(N_PLAYERS)
-    DIM registered_command(N_PLAYERS)
-    DIM key_pressed(N_PLAYERS) 
+    DIM last_num_key_pressed(N_PLAYERS) 'also borrowed by the title and parameters screens (see title.bas, game-params.bas)
+    DIM registered_command(N_PLAYERS) 'also borrowed by the options and parameters screens (see options.bas, game-params.bas)
+    DIM key_pressed(N_PLAYERS) 'also borrowed by the screens before the game (see title.bas, options.bas, game-params.bas)
     
     FOR i = 0 TO (N_PLAYERS-1)
-        sprite_index(i) = i
-        other_sprite_index(i) = (i XOR 1)
+        sprite_index(i) = PLAYER_SPRITE_FIRST + i
+        other_sprite_index(i) = PLAYER_SPRITE_FIRST + (i XOR 1)
     NEXT i
 END
 
