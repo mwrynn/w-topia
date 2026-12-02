@@ -19,3 +19,6 @@ CONST Y_DOUBLE_SCALE = $0200
 CONST Y_QUAD_SCALE   = $0300
 CONST Y_MIRROR_X     = $0400
 CONST Y_MIRROR_Y     = $0800
+CONST Y_16_ROWS      = $0080 '16-row sprite (uses 2 cards: the given even card on top, the next card below)
+
+CONST COL_HIT_BACKGROUND = $0100 'bit 8 of a sprite's collision register (COL0-COL7): touched something drawn in the background

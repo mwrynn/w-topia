@@ -1,4 +1,4 @@
-fishing_boat_death_anim_bitmaps:
+destroy_fishing_boat_anim_bitmaps:
     BITMAP "........"
     BITMAP "x....X.."
     BITMAP ".......x"
@@ -44,4 +44,4 @@ fishing_boat_death_anim_bitmaps:
     BITMAP "........"
     BITMAP "........"
 
-CONST FISHING_BOAT_DEATH_ANIM_FINAL_INDEX = 4
+CONST DESTROY_FISHING_BOAT_ANIM_FINAL_INDEX = 4

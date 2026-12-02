@@ -26,7 +26,8 @@ INCLUDE "const-game-player-anim.bas"
 INCLUDE "bitmap-cursor.bas"
 INCLUDE "bitmap-land.bas"
 INCLUDE "bitmap-build.bas"
-INCLUDE "bitmap-fishing-boat-death-anim.bas"
+INCLUDE "bitmap-destroy-fishing-boat-anim.bas"
+INCLUDE "bitmap-weather.bas"
 
 'includes: other
 INCLUDE "init.bas"
@@ -39,11 +40,31 @@ INCLUDE "build.bas"
 INCLUDE "num-keys.bas"
 INCLUDE "status-bar.bas"
 INCLUDE "anim.bas"
+'the program is now bigger than the first 8K ROM area ($5000-$6FFF), so the rest goes at $A000
+'($7000-$7FFF can't be used for code: at power-up the EXEC runs whatever is at $7000, since that's where the ECS add-on's ROM goes)
+ASM ORG $A000
+
+INCLUDE "bitmap-destroy-building-anim.bas" 'here rather than with the other bitmaps, since the first ROM area is full
+INCLUDE "bitmap-materialize-rebel-anim.bas"
+INCLUDE "bitmap-digits.bas"
+INCLUDE "destroy-building-anim.bas" 'before weather.bas and title.bas, which use it
+INCLUDE "weather.bas" 'before title.bas, which uses it
+INCLUDE "music-title.bas"
 INCLUDE "title.bas"
+INCLUDE "options.bas"
 INCLUDE "game-params.bas"
 
 main:
+    GOSUB init_sfx 'first, since sound effects are used from the parameters screen on
+    GOSUB init_feature_flags 'before the options screen, which can change them
+    GOSUB init_player_default_colors 'same
+    GOSUB init_move_thresholds 'same
+    GOSUB init_victory_settings 'same
     GOSUB title_screen
+    IF key_pressed(0) = 0 THEN 'the 0 key on the title screen: the options screen first
+        GOSUB options_screen
+    END IF
+    GOSUB stop_title_music 'it plays through the options screen
     GOSUB game_params_screen
     GOSUB init
     SCREEN map_cards
@@ -51,8 +72,11 @@ main:
     GOTO game_loop
 
 game_loop:
-    SPRITE 0, cur_x(0) + CURSOR_X_PARAMS, cur_y(0) + Y_NORMAL_SCALE + (mirror_x(0) * Y_MIRROR_X), #cur_f(0)
-    SPRITE 1, cur_x(1) + CURSOR_X_PARAMS, cur_y(1) + Y_NORMAL_SCALE + (mirror_x(1) * Y_MIRROR_X), #cur_f(1)
+    SPRITE PLAYER_SPRITE_FIRST, cur_x(0) + CURSOR_X_PARAMS, cur_y(0) + Y_NORMAL_SCALE + (mirror_x(0) * Y_MIRROR_X), #cur_f(0)
+    SPRITE PLAYER_SPRITE_FIRST + 1, cur_x(1) + CURSOR_X_PARAMS, cur_y(1) + Y_NORMAL_SCALE + (mirror_x(1) * Y_MIRROR_X), #cur_f(1)
+    GOSUB show_weather_sprites
+
+    GOSUB update_sfx 'before anything below can start a new sound effect this frame
 
     'capture input
     cont_input(0) = CONT1
@@ -61,13 +85,14 @@ game_loop:
     cont_input_key(1) = CONT2.key
 
     'capture collision state
-    #col(0) = COL0
-    #col(1) = COL1
+    #col(0) = COL2 'player 0 is sprite PLAYER_SPRITE_FIRST
+    #col(1) = COL3 'player 1 is sprite PLAYER_SPRITE_FIRST + 1
 
     'move cursor logic
     FOR p = 0 TO (N_PLAYERS-1)
         other_p = p XOR 1
         GOSUB move_cursor
+        GOSUB check_boat_vs_hurricane
         GOSUB get_side_button_state
         GOSUB get_num_key_press
         GOSUB process_key_press
@@ -75,6 +100,7 @@ game_loop:
     NEXT p
 
     GOSUB update_anim_global
+    GOSUB update_weather
     GOSUB if_second_passed_dec_timer
     GOSUB update_status_bar
 
@@ -86,7 +112,14 @@ game_loop:
     GOTO game_loop
 
 if_second_passed_dec_timer:  PROCEDURE
-    IF FRAME - #tmp_frame >= frames_per_sec THEN
+    'tmp1 is the number of frames in a second
+    IF NTSC THEN
+        tmp1 = NTSC_FRAMES_PER_SEC
+    ELSE
+        tmp1 = PAL_FRAMES_PER_SEC
+    END IF
+
+    IF FRAME - #tmp_frame >= tmp1 THEN
         seconds_left = seconds_left - 1
         #tmp_frame = FRAME
     END IF

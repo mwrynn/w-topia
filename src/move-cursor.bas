@@ -8,7 +8,7 @@
 '********************************************
 
 'PROCEDURE move_cursor: updates cursor move points, and may move the cursor as well,
-'   considering the threshold CUR_MOVE_THRESHOLD. respects screen boundaries
+'   considering the player's threshold cursor_move_threshold (or boat_move_threshold for a boat). respects screen boundaries
 'PRECONDITIONS:
 '   set p
 '   col must be set
@@ -53,28 +53,42 @@ move_cursor:   PROCEDURE
     cur_x_move_points(p) = cur_x_move_points(p) + direction_offset_x(cont_input(p) AND $1F)
     cur_y_move_points(p) = cur_y_move_points(p) + direction_offset_y(cont_input(p) AND $1F)
 
+    'tmp1 is the move threshold for this form
+    IF current_form(p) = FORM_CURSOR THEN
+        tmp1 = cursor_move_threshold(p)
+    ELSE
+        tmp1 = boat_move_threshold(p)
+    END IF
+
     'if one of the "right" directions held long enough, increment x with checks 
-    IF cur_x_move_points(p) >= CUR_MOVE_THRESHOLD THEN
+    IF cur_x_move_points(p) >= tmp1 THEN
         cur_x_move_points(p) = 0 
         last_cur_x(p) = cur_x(p)
         cur_x(p) = cur_x(p) + 1
         GOSUB keep_cur_in_bounds_x_max
     'if one of the "left" directions held long enough, decrement x with checks 
-    ELSEIF cur_x_move_points(p) <= -CUR_MOVE_THRESHOLD THEN
+    ELSEIF cur_x_move_points(p) <= -tmp1 THEN
         cur_x_move_points(p) = 0
         last_cur_x(p) = cur_x(p)
         cur_x(p) = cur_x(p) - 1
         GOSUB keep_cur_in_bounds_x_min
     END IF
 
+    'tmp1 is the move threshold for this form again, since the x checks above GOSUB
+    IF current_form(p) = FORM_CURSOR THEN
+        tmp1 = cursor_move_threshold(p)
+    ELSE
+        tmp1 = boat_move_threshold(p)
+    END IF
+
     'if one of the "down" directions held long enough, increment y with checks
-    IF cur_y_move_points(p) >= CUR_MOVE_THRESHOLD THEN
+    IF cur_y_move_points(p) >= tmp1 THEN
         cur_y_move_points(p) = 0 
         last_cur_y(p) = cur_y(p)
         cur_y(p) = cur_y(p) + 1
         GOSUB keep_cur_in_bounds_y_max
     'if one of the "up" directions held long enough, decrement y with checks
-    ELSEIF cur_y_move_points(p) <= -CUR_MOVE_THRESHOLD THEN
+    ELSEIF cur_y_move_points(p) <= -tmp1 THEN
         cur_y_move_points(p) = 0 
         last_cur_y(p) = cur_y(p)
         cur_y(p) = cur_y(p) - 1
@@ -111,6 +125,7 @@ move_cursor:   PROCEDURE
                 'only one death animation a time. if already in progress, other card boats cannot die until finished! (original game's behavior)
                 IF dying_boat_backtab_index = BACKTAB_OUT_OF_BOUNDS_INDEX THEN 'if death animation in progress already
                     dying_boat_backtab_index = (#cursor_backtab_overlaps / 4)
+                    GOSUB play_sfx_sink
                 END IF
             END IF
 
@@ -121,6 +136,7 @@ move_cursor:   PROCEDURE
                     'boom! so turn other sprite into dying fishing boat
                     other_current_form(p) = FORM_DYING_FISHING_BOAT
                     current_form(p XOR 1) = FORM_DYING_FISHING_BOAT
+                    GOSUB play_sfx_sink
                 END IF
             END IF
         ELSEIF current_form(p) = FORM_FISHING_BOAT THEN
@@ -128,6 +144,7 @@ move_cursor:   PROCEDURE
                 IF other_current_form(p) = FORM_PT_BOAT THEN 'need to check this way (fishing boat moving into PT boat) in addition to the above (PT boat moving into fishing boat) because this proc has a quick exit if disc not pressed; therefore if a fishing boat moves into a stationary PT boat, the above collision detection logic will miss it
                     current_form(p) = FORM_DYING_FISHING_BOAT
                     other_current_form(p XOR 1) = FORM_DYING_FISHING_BOAT
+                    GOSUB play_sfx_sink
                 END IF
             END IF
         END IF 
