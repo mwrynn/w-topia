@@ -36,7 +36,7 @@ update_anim_player: PROCEDURE
     IF current_form(p) = FORM_DYING_FISHING_BOAT THEN
 
         IF anim_frame(p) = 0 THEN 'hacky case for first death frame
-            #cur_f(p) = CARD_BASELINE + player_color_low_bits(p) + (CARD_NUM_DESTROY_FISHING_BOAT_ANIM + anim_frame(p)) * CARD_MULT
+            #cur_f(p) = (#cur_f(p) AND #NEGATE_CARDNUM_BITS) OR ((CARD_NUM_DESTROY_FISHING_BOAT_ANIM + anim_frame(p)) * CARD_MULT) 'keeps the color, including bit 12 for colors 8-15
         END IF
 
         anim_frame_timer(p) = anim_frame_timer(p) + 1
@@ -50,9 +50,9 @@ update_anim_player: PROCEDURE
                 other_current_form(p XOR 1) = FORM_CURSOR
                 anim_frame(p) = 0
                 anim_frame_timer(p) = 0
-                #cur_f(p) = CARD_BASELINE + player_color_low_bits(p) + CARD_NUM_CURSOR * CARD_MULT
+                #cur_f(p) = (#cur_f(p) AND #NEGATE_CARDNUM_BITS) OR (CARD_NUM_CURSOR * CARD_MULT) 'keeps the color, including bit 12 for colors 8-15
             ELSE
-                #cur_f(p) = CARD_BASELINE + player_color_low_bits(p) + (CARD_NUM_DESTROY_FISHING_BOAT_ANIM + anim_frame(p)) * CARD_MULT
+                #cur_f(p) = (#cur_f(p) AND #NEGATE_CARDNUM_BITS) OR ((CARD_NUM_DESTROY_FISHING_BOAT_ANIM + anim_frame(p)) * CARD_MULT) 'keeps the color, including bit 12 for colors 8-15
             END IF
         END IF
     END IF

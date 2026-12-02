@@ -46,6 +46,7 @@ ASM ORG $A000
 
 INCLUDE "bitmap-destroy-building-anim.bas" 'here rather than with the other bitmaps, since the first ROM area is full
 INCLUDE "bitmap-materialize-rebel-anim.bas"
+INCLUDE "bitmap-digits.bas"
 INCLUDE "destroy-building-anim.bas" 'before weather.bas and title.bas, which use it
 INCLUDE "weather.bas" 'before title.bas, which uses it
 INCLUDE "music-title.bas"
@@ -57,10 +58,13 @@ main:
     GOSUB init_sfx 'first, since sound effects are used from the parameters screen on
     GOSUB init_feature_flags 'before the options screen, which can change them
     GOSUB init_player_default_colors 'same
+    GOSUB init_move_thresholds 'same
+    GOSUB init_victory_settings 'same
     GOSUB title_screen
     IF key_pressed(0) = 0 THEN 'the 0 key on the title screen: the options screen first
         GOSUB options_screen
     END IF
+    GOSUB stop_title_music 'it plays through the options screen
     GOSUB game_params_screen
     GOSUB init
     SCREEN map_cards

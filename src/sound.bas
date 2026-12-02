@@ -146,6 +146,24 @@ play_sound_click:   PROCEDURE
     SOUND SOUND_NOISE_AND_MIX_REGISTER, SOUND_EXEC_NOISE, SOUND_MIX_ALL_TONES
 END
 
+'PROCEDURE play_sound_click_over_music: the same click (same tone and envelope), but on channel C, for while the title
+'   music plays (see options.bas). PLAY SIMPLE only writes channels A and B, and leaves the mixer at $38 (all tones on,
+'   noise off) since the title music has no drums; so this doesn't touch the mixer, and the music keeps going
+'PRECONDITIONS:
+'   none
+'RETURNS:
+'   nothing
+play_sound_click_over_music:    PROCEDURE
+    SOUND SOUND_CHANNEL_C, SOUND_CLICK_TONE_A, SOUND_ENVELOPE_ENABLE
+    SOUND SOUND_CHANNEL_ENVELOPE, SOUND_CLICK_ENVELOPE, SOUND_CLICK_ENVELOPE_SHAPE
+
+    FOR i = 1 TO SOUND_CLICK_FRAMES
+        WAIT
+    NEXT i
+
+    SOUND SOUND_CHANNEL_C,,0
+END
+
 
 
 '''

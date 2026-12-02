@@ -84,10 +84,6 @@ title_screen:   PROCEDURE
     WAIT
     DEFINE CARD_NUM_LAND_2, 1, land_bitmaps_2
     WAIT
-    DEFINE CARD_NUM_RAIN_CLOUD, 10, rain_cloud_bitmaps 'weather cards, for the same reason
-    WAIT
-    DEFINE CARD_NUM_HURRICANE, 12, hurricane_bitmaps
-    WAIT
     DEFINE CARD_NUM_TITLE_COLOR_BAR, 1, title_color_bar_bitmap
     WAIT
     DEFINE CARD_NUM_DESTROY_BUILDING_ANIM, 6, destroy_building_anim_bitmaps
@@ -137,12 +133,7 @@ title_screen:   PROCEDURE
         WAIT
     LOOP WHILE CONT = 0
 
-    'stop the music, and turn off the sound channels as the IntyBASIC manual says to, so the next screens' sounds work normally
-    PLAY NONE
-    SOUND SOUND_CHANNEL_A, 1, 0
-    SOUND SOUND_CHANNEL_B, 1, 0
-    SOUND SOUND_CHANNEL_C, 1, 0
-    SOUND SOUND_NOISE_AND_MIX_REGISTER, 1, SOUND_MIX_ALL_TONES
+    'the music keeps playing, through the options screen if that's next (see main and stop_title_music)
 
     'wait for release so that the press doesn't carry over into the game, and meanwhile see which key it was, if it was one
     '(0 means the options screen; see main). IntyBASIC only updates CONT1.key and CONT2.key once a key has read the same for
@@ -236,4 +227,18 @@ update_title_letters:   PROCEDURE
             GOSUB start_destroy_building_anim
         END IF
     NEXT i
+END
+
+'PROCEDURE stop_title_music: stops the title music (which keeps playing through the options screen), and turns off the
+'   sound channels as the IntyBASIC manual says to, so the next screens' sounds work normally
+'PRECONDITIONS:
+'   none
+'RETURNS:
+'   nothing
+stop_title_music:   PROCEDURE
+    PLAY NONE
+    SOUND SOUND_CHANNEL_A, 1, 0
+    SOUND SOUND_CHANNEL_B, 1, 0
+    SOUND SOUND_CHANNEL_C, 1, 0
+    SOUND SOUND_NOISE_AND_MIX_REGISTER, 1, SOUND_MIX_ALL_TONES
 END

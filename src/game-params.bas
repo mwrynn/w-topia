@@ -42,7 +42,8 @@ CONST PARAMS_RELAXED_MAX_DIGITS = 3
 '   #score(PARAMS_NUMBER_INDEX): the number entered
 CONST PARAMS_NUMBER_INDEX = 0
 
-'PROCEDURE game_params_screen: prompts for term of office (number of turns), then turn length (seconds per turn)
+'PROCEDURE game_params_screen: prompts for term of office (number of turns, unless FEATURE_PLAY_N_TURNS is off), then turn
+'   length (seconds per turn)
 '   the ranges are the original game's, or 1 to 255 for both if FEATURE_RELAXED_TURNS is on
 '   accepted digits and ENTER get a click; out of range values get a bzzt and the prompt starts over, like the original game:
 '       bad term of office clears the whole screen
@@ -59,33 +60,39 @@ CONST PARAMS_NUMBER_INDEX = 0
 game_params_screen:  PROCEDURE
     MODE 0, BLUE, BLUE, BLUE, BLUE
 
-    'term of office
-    DO
+    'term of office, unless the game doesn't last a number of turns (see FEATURE_PLAY_N_TURNS)
+    IF #feature_flags AND FEATURE_PLAY_N_TURNS THEN
+        DO
+            CLS
+            GOSUB update_sfx 'sounds play in the background (e.g. the bzzt that started this prompt over)
+            WAIT
+            PRINT AT PARAMS_POS_TERM_PROMPT COLOR BLACK, "TERM OF OFFICE:"
+            dying_boat_backtab_index = PARAMS_POS_TERM_INPUT
+            IF #feature_flags AND FEATURE_RELAXED_TURNS THEN
+                registered_command(0) = PARAMS_RELAXED_MAX_DIGITS
+            ELSE
+                registered_command(0) = PARAMS_TERM_MAX_DIGITS
+            END IF
+            GOSUB get_params_number
+
+            IF #feature_flags AND FEATURE_RELAXED_TURNS THEN
+                seconds_left = (#score(PARAMS_NUMBER_INDEX) >= PARAMS_RELAXED_MIN) AND (#score(PARAMS_NUMBER_INDEX) <= PARAMS_RELAXED_MAX)
+            ELSE
+                seconds_left = (#score(PARAMS_NUMBER_INDEX) >= PARAMS_TERM_MIN) AND (#score(PARAMS_NUMBER_INDEX) <= PARAMS_TERM_MAX)
+            END IF
+            IF seconds_left = 0 THEN
+                GOSUB play_sound_bzzt
+            ELSE
+                GOSUB play_sound_click
+            END IF
+        LOOP WHILE seconds_left = 0
+
+        turns_left = #score(PARAMS_NUMBER_INDEX)
+    ELSE
         CLS
-        GOSUB update_sfx 'sounds play in the background (e.g. the bzzt that started this prompt over)
-        WAIT
-        PRINT AT PARAMS_POS_TERM_PROMPT COLOR BLACK, "TERM OF OFFICE:"
-        dying_boat_backtab_index = PARAMS_POS_TERM_INPUT
-        IF #feature_flags AND FEATURE_RELAXED_TURNS THEN
-            registered_command(0) = PARAMS_RELAXED_MAX_DIGITS
-        ELSE
-            registered_command(0) = PARAMS_TERM_MAX_DIGITS
-        END IF
-        GOSUB get_params_number
-
-        IF #feature_flags AND FEATURE_RELAXED_TURNS THEN
-            seconds_left = (#score(PARAMS_NUMBER_INDEX) >= PARAMS_RELAXED_MIN) AND (#score(PARAMS_NUMBER_INDEX) <= PARAMS_RELAXED_MAX)
-        ELSE
-            seconds_left = (#score(PARAMS_NUMBER_INDEX) >= PARAMS_TERM_MIN) AND (#score(PARAMS_NUMBER_INDEX) <= PARAMS_TERM_MAX)
-        END IF
-        IF seconds_left = 0 THEN
-            GOSUB play_sound_bzzt
-        ELSE
-            GOSUB play_sound_click
-        END IF
-    LOOP WHILE seconds_left = 0
-
-    turns_left = #score(PARAMS_NUMBER_INDEX)
+        WAIT 'MODE takes effect at the next frame, from IntyBASIC's _color variable, which PRINT COLOR changes right away; so wait before any PRINT
+        turns_left = 0 'not used for now: the game can't end without a term of office yet
+    END IF
 
     'turn length
     DO

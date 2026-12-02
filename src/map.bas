@@ -129,13 +129,14 @@ END
 
 'helper macros for the complex procedure get_cursor_backtab_overlaps below
 DEF FN cardnum_from_backtab(#backtab_item) =  ((#backtab_item / 8) AND $00FF)
+DEF FN color_from_backtab(#backtab_item) = ((#backtab_item AND 7) + ((#backtab_item / 512) AND 8)) 'color number 0-15: bits 0-2, plus bit 12 for colors 8-15
 DEF FN cardnum_is_destroy_building_anim(cardnum) = (cardnum >= CARD_NUM_DESTROY_BUILDING_ANIM) AND (cardnum <= CARD_NUM_LAST_MATERIALIZE_REBEL_ANIM) 'a building crumbling or a rebel materializing (see destroy-building-anim.bas); their cards come one after the other
-DEF FN cardnum_is_land(cardnum) = ((cardnum >= CARD_NUM_FIRST_LAND_OR_BUILDING) AND (cardnum <= CARD_NUM_LAST_LAND_OR_BUILDING)) OR cardnum_is_destroy_building_anim(cardnum) 'a building crumbling (see destroy-building-anim.bas) is still land
+DEF FN cardnum_is_land(cardnum) = (cardnum >= CARD_NUM_FIRST_LAND_OR_BUILDING) AND (cardnum <= CARD_NUM_LAST_LAND_OR_BUILDING)
 DEF FN cardnum_is_land_for_rebel_candidate(cardnum) = (cardnum >= CARD_NUM_FIRST_LAND_OR_BUILDING) AND (cardnum <= CARD_NUM_LAST_LAND_OR_BUILDING) AND (cardnum <> CARD_NUM_REBEL) AND cardnum_not_fort(cardnum)
 DEF FN cardnum_not_fort(cardnum) = (cardnum <> CARD_NUM_FORT)
 DEF FN cardnum_not_rebel(cardnum) = (cardnum <> CARD_NUM_REBEL)
 DEF FN is_fishing_boat(cardnum) = (cardnum = CARD_NUM_FISHING_BOAT)  'selected card is fishing boat (as a card, not sprite, it is parked)
-DEF FN backtab_item_color_is_opponents(#backtab_item, p) = (#backtab_item AND $0007) = player_index_to_opponent_color(p)
+DEF FN backtab_item_color_is_opponents(#backtab_item, p) = color_from_backtab(#backtab_item) = player_index_to_opponent_color(p)
 DEF FN get_collision_bits(#cursor_backtab_overlaps, i1, i2) = (#cursor_backtab_overlaps OR ((i1 + i2) * 4) OR $0002)  'set bit 1 and set collision index at bit 2-9
 
 
@@ -177,9 +178,13 @@ get_cursor_backtab_overlaps:   PROCEDURE
     '--- content at top-left corner ---
     tmp1 = cardnum_from_backtab(#BACKTAB(tmp3 + left_i)) 'cardnum to check
 
-    '--- land check ---
-    IF cardnum_is_land(tmp1) THEN
-        #cursor_backtab_overlaps = $0001 'set bit 0
+    '--- land check --- (nested IFs, since ANDs and ORs don't short circuit: water, the usual case for a boat, is 1 compare)
+    IF tmp1 >= CARD_NUM_FIRST_LAND_OR_BUILDING THEN
+        IF tmp1 <= CARD_NUM_LAST_LAND_OR_BUILDING THEN
+            #cursor_backtab_overlaps = $0001 'set bit 0
+        ELSEIF cardnum_is_destroy_building_anim(tmp1) THEN 'a building crumbling or a rebel materializing (see destroy-building-anim.bas) is still land
+            #cursor_backtab_overlaps = $0001 'set bit 0
+        END IF
     END IF
 
     '--- parked fishing boat check ---
@@ -197,9 +202,13 @@ get_cursor_backtab_overlaps:   PROCEDURE
     '--- content at top-right corner ---
     tmp1 = cardnum_from_backtab(#BACKTAB(tmp3 + right_i))
 
-    '--- land check ---
-    IF cardnum_is_land(tmp1) THEN
-        #cursor_backtab_overlaps = #cursor_backtab_overlaps OR $0001 'set first bit
+    '--- land check --- (nested IFs, since ANDs and ORs don't short circuit: water, the usual case for a boat, is 1 compare)
+    IF tmp1 >= CARD_NUM_FIRST_LAND_OR_BUILDING THEN
+        IF tmp1 <= CARD_NUM_LAST_LAND_OR_BUILDING THEN
+            #cursor_backtab_overlaps = #cursor_backtab_overlaps OR $0001 'set first bit
+        ELSEIF cardnum_is_destroy_building_anim(tmp1) THEN 'a building crumbling or a rebel materializing (see destroy-building-anim.bas) is still land
+            #cursor_backtab_overlaps = #cursor_backtab_overlaps OR $0001 'set first bit
+        END IF
     END IF
 
     '--- parked fishing boat check ---
@@ -219,9 +228,13 @@ get_cursor_backtab_overlaps:   PROCEDURE
     '--- content at bottom-left corner ---
     tmp1 = cardnum_from_backtab(#BACKTAB(tmp2 + left_i))
 
-    '--- land check ---
-    IF cardnum_is_land(tmp1) THEN
-        #cursor_backtab_overlaps = #cursor_backtab_overlaps OR $0001 'set bit 0
+    '--- land check --- (nested IFs, since ANDs and ORs don't short circuit: water, the usual case for a boat, is 1 compare)
+    IF tmp1 >= CARD_NUM_FIRST_LAND_OR_BUILDING THEN
+        IF tmp1 <= CARD_NUM_LAST_LAND_OR_BUILDING THEN
+            #cursor_backtab_overlaps = #cursor_backtab_overlaps OR $0001 'set bit 0
+        ELSEIF cardnum_is_destroy_building_anim(tmp1) THEN 'a building crumbling or a rebel materializing (see destroy-building-anim.bas) is still land
+            #cursor_backtab_overlaps = #cursor_backtab_overlaps OR $0001 'set bit 0
+        END IF
     END IF
 
     '--- parked fishing boat check ---
@@ -237,9 +250,13 @@ get_cursor_backtab_overlaps:   PROCEDURE
     '--- content at bottom-left corner ---
     tmp1 = cardnum_from_backtab(#BACKTAB(tmp2 + right_i))
 
-    '--- land check ---
-    IF cardnum_is_land(tmp1) THEN
-        #cursor_backtab_overlaps = #cursor_backtab_overlaps OR $0001 'set bit 0
+    '--- land check --- (nested IFs, since ANDs and ORs don't short circuit: water, the usual case for a boat, is 1 compare)
+    IF tmp1 >= CARD_NUM_FIRST_LAND_OR_BUILDING THEN
+        IF tmp1 <= CARD_NUM_LAST_LAND_OR_BUILDING THEN
+            #cursor_backtab_overlaps = #cursor_backtab_overlaps OR $0001 'set bit 0
+        ELSEIF cardnum_is_destroy_building_anim(tmp1) THEN 'a building crumbling or a rebel materializing (see destroy-building-anim.bas) is still land
+            #cursor_backtab_overlaps = #cursor_backtab_overlaps OR $0001 'set bit 0
+        END IF
     END IF
 
     '--- parked fishing boat check ---
@@ -284,9 +301,9 @@ get_boat_ownership: PROCEDURE
         RETURN
     END IF
 
-    ' last 4 bits in backtab are color; used to determine player
+    'the card's color (all 4 bits) is the player's
     FOR i = 0 TO (N_PLAYERS-1)
-        IF (#backtab(map_index) AND 7) = player_color(i) THEN
+        IF color_from_backtab(#backtab(map_index)) = player_color(i) THEN
             get_boat_ownership_result = i
             RETURN
         END IF
@@ -433,7 +450,10 @@ END
 '   #backtab state to set the boat indicated by building_index at dock_map_index(p)
 set_boat:   PROCEDURE
     'keep the water's background bit: it's on if the square before it has a building (see set_building)
-    #backtab(map_index_to_set_boat_at) = (#backtab(map_index_to_set_boat_at) AND #COLOR_STACK_BG_SHIFT) OR (CARD_BASELINE + (CARD_NUM_BUILD + building_index) * CARD_MULT + player_index_to_color(p))
+    #backtab(map_index_to_set_boat_at) = (#backtab(map_index_to_set_boat_at) AND #COLOR_STACK_BG_SHIFT) OR (CARD_BASELINE + (CARD_NUM_BUILD + building_index) * CARD_MULT + player_color_low_bits(p))
+    IF player_color_high_bit(p) = 1 THEN 'colors 8-15 have their high bit in bit 12, same as for the cursor in init_cursor
+        #backtab(map_index_to_set_boat_at) = #backtab(map_index_to_set_boat_at) OR $1000
+    END IF
 END
 
 'find available space for rebel in opponent's land

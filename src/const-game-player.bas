@@ -19,8 +19,12 @@ player_default_color: 'can be changed on the options screen (see options.bas)
 CONST STARTING_MONEY = 500 'in original game this is 100
 CONST STARTING_POPULATION = 1000 'in original game this is 1000 (I think; should verify)
 
-CONST CUR_MOVE_THRESHOLD = 6 'how many "move points" trigger the cursor to move a pixel; increase to make cursor slower
-CONST BOAT_MOVE_THRESHOLD = 6 ' same as CUR_MOVE_THRESHOLD but for boats; maybe we don't need distinct speeds
+'how many "move points" trigger the cursor or a boat to move a pixel; higher is slower. these are the defaults for
+'cursor_move_threshold and boat_move_threshold, which can be changed on the options screen (see options.bas)
+CONST DEFAULT_CURSOR_MOVE_THRESHOLD = 7
+CONST DEFAULT_BOAT_MOVE_THRESHOLD = 7
+CONST MOVE_THRESHOLD_MIN = 1
+CONST MOVE_THRESHOLD_MAX = 16
 
 CONST FORM_CURSOR = 0
 CONST FORM_PT_BOAT = 1

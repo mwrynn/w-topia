@@ -8,7 +8,7 @@
 '********************************************
 
 'PROCEDURE move_cursor: updates cursor move points, and may move the cursor as well,
-'   considering the threshold CUR_MOVE_THRESHOLD. respects screen boundaries
+'   considering the player's threshold cursor_move_threshold (or boat_move_threshold for a boat). respects screen boundaries
 'PRECONDITIONS:
 '   set p
 '   col must be set
@@ -53,28 +53,42 @@ move_cursor:   PROCEDURE
     cur_x_move_points(p) = cur_x_move_points(p) + direction_offset_x(cont_input(p) AND $1F)
     cur_y_move_points(p) = cur_y_move_points(p) + direction_offset_y(cont_input(p) AND $1F)
 
+    'tmp1 is the move threshold for this form
+    IF current_form(p) = FORM_CURSOR THEN
+        tmp1 = cursor_move_threshold(p)
+    ELSE
+        tmp1 = boat_move_threshold(p)
+    END IF
+
     'if one of the "right" directions held long enough, increment x with checks 
-    IF cur_x_move_points(p) >= CUR_MOVE_THRESHOLD THEN
+    IF cur_x_move_points(p) >= tmp1 THEN
         cur_x_move_points(p) = 0 
         last_cur_x(p) = cur_x(p)
         cur_x(p) = cur_x(p) + 1
         GOSUB keep_cur_in_bounds_x_max
     'if one of the "left" directions held long enough, decrement x with checks 
-    ELSEIF cur_x_move_points(p) <= -CUR_MOVE_THRESHOLD THEN
+    ELSEIF cur_x_move_points(p) <= -tmp1 THEN
         cur_x_move_points(p) = 0
         last_cur_x(p) = cur_x(p)
         cur_x(p) = cur_x(p) - 1
         GOSUB keep_cur_in_bounds_x_min
     END IF
 
+    'tmp1 is the move threshold for this form again, since the x checks above GOSUB
+    IF current_form(p) = FORM_CURSOR THEN
+        tmp1 = cursor_move_threshold(p)
+    ELSE
+        tmp1 = boat_move_threshold(p)
+    END IF
+
     'if one of the "down" directions held long enough, increment y with checks
-    IF cur_y_move_points(p) >= CUR_MOVE_THRESHOLD THEN
+    IF cur_y_move_points(p) >= tmp1 THEN
         cur_y_move_points(p) = 0 
         last_cur_y(p) = cur_y(p)
         cur_y(p) = cur_y(p) + 1
         GOSUB keep_cur_in_bounds_y_max
     'if one of the "up" directions held long enough, decrement y with checks
-    ELSEIF cur_y_move_points(p) <= -CUR_MOVE_THRESHOLD THEN
+    ELSEIF cur_y_move_points(p) <= -tmp1 THEN
         cur_y_move_points(p) = 0 
         last_cur_y(p) = cur_y(p)
         cur_y(p) = cur_y(p) - 1

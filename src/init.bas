@@ -27,13 +27,11 @@ init:   PROCEDURE
     WAIT
     DEFINE CARD_NUM_DESTROY_FISHING_BOAT_ANIM, 5, destroy_fishing_boat_anim_bitmaps
     WAIT
-    DEFINE CARD_NUM_RAIN_CLOUD, 10, rain_cloud_bitmaps
-    WAIT
-    DEFINE CARD_NUM_HURRICANE, 12, hurricane_bitmaps
-    WAIT
     DEFINE CARD_NUM_DESTROY_BUILDING_ANIM, 6, destroy_building_anim_bitmaps
     WAIT
     DEFINE CARD_NUM_MATERIALIZE_REBEL_ANIM, 4, materialize_rebel_anim_bitmaps
+    WAIT
+    DEFINE CARD_NUM_DIGITS, 10, digit_bitmaps
     WAIT
 
     DIM i, j 'for for loops
@@ -65,6 +63,34 @@ END
 init_feature_flags: PROCEDURE
     DIM #feature_flags 'which optional features are on; each bit is one feature (see the FEATURE_ constants in const-game-misc.bas)
     #feature_flags = FEATURE_FLAGS_DEFAULT
+END
+
+'PROCEDURE init_move_thresholds: sets each player's cursor and boat speeds to the defaults; called once at startup, before
+'   the title screen, since the options screen (see options.bas) can change them before the game starts
+'PRECONDITIONS:
+'   none
+'RETURNS:
+'   cursor_move_threshold, boat_move_threshold
+init_move_thresholds:   PROCEDURE
+    DIM cursor_move_threshold(N_PLAYERS) 'how many "move points" make each player's cursor move a pixel; higher is slower (see move_cursor)
+    DIM boat_move_threshold(N_PLAYERS) 'same, for each player's boat
+    FOR i = 0 TO (N_PLAYERS-1)
+        cursor_move_threshold(i) = DEFAULT_CURSOR_MOVE_THRESHOLD
+        boat_move_threshold(i) = DEFAULT_BOAT_MOVE_THRESHOLD
+    NEXT i
+END
+
+'PROCEDURE init_victory_settings: sets the alternate victory settings to their defaults (off); called once at startup,
+'   before the title screen, since the options screen (see options.bas) can change them before the game starts
+'PRECONDITIONS:
+'   none
+'RETURNS:
+'   score_to_win, best_of_n_games
+init_victory_settings:  PROCEDURE
+    DIM score_to_win 'the score that wins the game, in 250s (so it fits in 8 bits); 0 for none. not used yet
+    DIM best_of_n_games 'how many games in a tournament: 0 (none), 3, 5, 7 or 9. not used yet
+    score_to_win = 0
+    best_of_n_games = 0
 END
 
 'PROCEDURE init_player_default_colors: sets each player's color to the default; called once at startup, before the title
@@ -175,6 +201,11 @@ init_misc:  PROCEDURE
     CONST BACKTAB_OUT_OF_BOUNDS_INDEX = 240
     DIM dying_boat_backtab_index 'also borrowed by the options and parameters screens (see options.bas, game-params.bas)
     dying_boat_backtab_index = BACKTAB_OUT_OF_BOUNDS_INDEX
+    DIM #status_number 'parameter for show_status_number
+    DIM #last_status_number(N_PLAYERS) 'the number each player's status shows, so it's only redrawn when it changes
+    FOR i = 0 TO (N_PLAYERS-1)
+        #last_status_number(i) = $FFFF 'not a number that's shown, so the first one is drawn
+    NEXT i
     DIM backtab_anim_frame, backtab_anim_frame_timer 'also borrowed by the options and parameters screens (see options.bas, game-params.bas)
     backtab_anim_frame = 0
     backtab_anim_frame_timer = 0

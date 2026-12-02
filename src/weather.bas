@@ -190,6 +190,7 @@ spawn_weather:  PROCEDURE
             weather_vel_y(i) = WEATHER_START_VEL_Y
             weather_anim_frame(i) = 0
             weather_anim_frac(i) = WEATHER_ANIM_START_FRAC
+            GOSUB load_weather_cards
             RETURN 'only spawn one
         END IF
     NEXT i
@@ -246,7 +247,7 @@ weather_hit_background: PROCEDURE
 
     'owner: a parked boat's color, or the land's owner
     IF weather_card >= CARD_NUM_PT_BOAT THEN
-        IF (#backtab(map_index) AND 7) = player_color(0) THEN
+        IF color_from_backtab(#backtab(map_index)) = player_color(0) THEN
             weather_owner = 0
         ELSE
             weather_owner = 1
@@ -369,11 +370,37 @@ weather_anim:   PROCEDURE
                         weather_anim_frame(i) = 0
                     END IF
                 END IF
+                GOSUB load_weather_cards
             END IF
 
             weather_anim_frac(i) = weather_anim_frac(i) + WEATHER_ANIM_STEP 'wraps past 255, keeping the remainder like the EXEC
         END IF
     NEXT i
+END
+
+'PROCEDURE load_weather_cards: loads weather i's current frame into its 2 GRAM cards (CARD_NUM_WEATHER + i * 2), so that
+'   only the frames on screen take GRAM, instead of every frame of every kind of weather. the cards are copied at the
+'   next frame. weather 0 uses DEFINE and weather 1 uses DEFINE ALTERNATE, so both can change in the same frame (if
+'   anything else used DEFINE in the same frame, only the last one would be copied)
+'PRECONDITIONS:
+'   i is the weather slot, and the weather is active
+'RETURNS:
+'   nothing
+load_weather_cards: PROCEDURE
+    'a 16-row frame is 2 cards, which is 8 words of BITMAP data (2 rows per word)
+    IF i = 0 THEN
+        IF weather_type(0) = WEATHER_HURRICANE THEN
+            DEFINE CARD_NUM_WEATHER, 2, VARPTR hurricane_bitmaps(weather_anim_frame(0) * 8)
+        ELSE
+            DEFINE CARD_NUM_WEATHER, 2, VARPTR rain_cloud_bitmaps(weather_anim_frame(0) * 8)
+        END IF
+    ELSE
+        IF weather_type(1) = WEATHER_HURRICANE THEN
+            DEFINE ALTERNATE CARD_NUM_WEATHER + 2, 2, VARPTR hurricane_bitmaps(weather_anim_frame(1) * 8)
+        ELSE
+            DEFINE ALTERNATE CARD_NUM_WEATHER + 2, 2, VARPTR rain_cloud_bitmaps(weather_anim_frame(1) * 8)
+        END IF
+    END IF
 END
 
 'PROCEDURE show_weather_sprites: puts the weather sprites on screen (with the values from update_weather_sprites)
@@ -394,15 +421,15 @@ update_weather_sprites: PROCEDURE
 
             IF weather_type(i) = WEATHER_HURRICANE THEN
                 #weather_sprite_y(i) = (#weather_y(i) / 256) + Y_16_ROWS + Y_DOUBLE_SCALE
-                #weather_sprite_a(i) = CARD_BASELINE + WHITE + (CARD_NUM_HURRICANE + weather_anim_frame(i) * 2) * CARD_MULT
+                #weather_sprite_a(i) = CARD_BASELINE + WHITE + (CARD_NUM_WEATHER + i * 2) * CARD_MULT 'its cards have its current frame (see load_weather_cards)
             ELSE
                 #weather_sprite_y(i) = (#weather_y(i) / 256) + Y_16_ROWS + Y_HALF_SCALE
 
                 IF weather_type(i) = WEATHER_STORM THEN
-                    #weather_sprite_a(i) = CARD_BASELINE + BLACK + (CARD_NUM_RAIN_CLOUD + weather_anim_frame(i) * 2) * CARD_MULT
+                    #weather_sprite_a(i) = CARD_BASELINE + BLACK + (CARD_NUM_WEATHER + i * 2) * CARD_MULT
                 ELSE
                     'gray is color 8, so its high bit goes in bit 12, same as for player colors in init_cursor
-                    #weather_sprite_a(i) = CARD_BASELINE + (GRAY AND $7) + $1000 + (CARD_NUM_RAIN_CLOUD + weather_anim_frame(i) * 2) * CARD_MULT
+                    #weather_sprite_a(i) = CARD_BASELINE + (GRAY AND $7) + $1000 + (CARD_NUM_WEATHER + i * 2) * CARD_MULT
                 END IF
             END IF
         END IF

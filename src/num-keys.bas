@@ -211,7 +211,7 @@ attempt_to_switch_to_cursor:  PROCEDURE
     building_index = 6 + current_form(p) 'a bit hacky but the form should be 1 or 2, add 6 offsets properly for boats
     current_form(p) = FORM_CURSOR
     other_current_form(p XOR 1) = FORM_CURSOR
-    #cur_f(p) = CARD_BASELINE + player_color_low_bits(p) + CARD_NUM_CURSOR * CARD_MULT
+    #cur_f(p) = (#cur_f(p) AND #NEGATE_CARDNUM_BITS) OR (CARD_NUM_CURSOR * CARD_MULT) 'keeps the color, including bit 12 for colors 8-15
 
     GOSUB get_map_index_at_cursor 
 
@@ -329,16 +329,16 @@ build:  PROCEDURE
             GOSUB play_sfx_smite
 
             IF #feature_flags AND FEATURE_BUILDING_ANIMS THEN
-                GOSUB start_rebel_destroy_building_anim 'it crumbles, then the rebel materializes, and is set when it's done
-            ELSE
-                GOSUB set_building
+                GOSUB start_rebel_destroy_building_anim 'it crumbles, then the rebel materializes (if FEATURE_REBEL_ANIM), and is set when it's done
+                RETURN
             END IF
-        ELSE 'the rebel lands on an empty square
-            GOSUB set_building
-            IF #feature_flags AND FEATURE_BUILDING_ANIMS THEN 'it materializes
-                map_index = ret_select_rebel_index 'set_building moves map_index along to check the cards after it
-                GOSUB start_rebel_materialize_anim
-            END IF
+        END IF
+
+        'the rebel is set right away, on an empty square or over the building; then it may materialize there
+        GOSUB set_building
+        IF #feature_flags AND FEATURE_REBEL_ANIM THEN
+            map_index = ret_select_rebel_index 'set_building moves map_index along to check the cards after it
+            GOSUB start_rebel_materialize_anim
         END IF
     ELSEIF registered_command(p) = KEY_PT_BOAT OR registered_command(p) = KEY_FISHING_BOAT THEN
         GOSUB can_build_at_dock

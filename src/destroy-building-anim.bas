@@ -26,7 +26,7 @@ CONST DESTROY_BUILDING_ANIM_N_STEPS = DESTROY_BUILDING_ANIM_N_FRAMES + DESTROY_B
 CONST DESTROY_BUILDING_ANIM_TOTAL_FRAMES = DESTROY_BUILDING_ANIM_N_STEPS * DESTROY_BUILDING_ANIM_FRAMES_PER_STEP '72 frames, about 1.2 seconds
 CONST DESTROY_BUILDING_ANIM_FREE = 255 'destroy_building_anim_step value for a slot not in use
 CONST DESTROY_BUILDING_ANIM_END_REMOVE_BUILDING = 255 'destroy_building_anim_end_param value: when done, remove_building puts back the land (see start_destroy_building_anim)
-CONST DESTROY_BUILDING_ANIM_END_REBEL = 254 'destroy_building_anim_end_param value: when done, the rebel materializes there (see update_destroy_building_anims)
+CONST DESTROY_BUILDING_ANIM_END_REBEL = 254 'destroy_building_anim_end_param value: when done, the rebel materializes there if FEATURE_REBEL_ANIM is on, or is just set (see update_destroy_building_anims)
 CONST DESTROY_BUILDING_ANIM_END_SET_REBEL = 253 'destroy_building_anim_end_param value for a rebel materializing: plays the rebel's own frames (see bitmap-materialize-rebel-anim.bas) instead, then set_building puts the rebel there
 
 'PROCEDURE init_destroy_building_anims: initializes destruction animation variables; no animations at start
@@ -81,7 +81,7 @@ start_destroy_building_anim:  PROCEDURE
 END
 
 'PROCEDURE start_rebel_destroy_building_anim: starts the animation for a rebel landing on a building at map_index: it
-'   crumbles, then the rebel materializes, and set_building puts the rebel there when it's done
+'   crumbles, then the rebel materializes (if FEATURE_REBEL_ANIM is on), and set_building puts the rebel there when it's done
 '   (a procedure of its own so num-keys.bas can use it: num-keys.bas comes before this file, so it can't use the
 '   variables and constants here, only GOSUB to its procedures)
 'PRECONDITIONS:
@@ -131,14 +131,14 @@ update_destroy_building_anims:    PROCEDURE
                     tmp1 = MATERIALIZE_REBEL_ANIM_N_FRAMES
                 END IF
 
-                IF destroy_building_anim_step(j) = tmp1 AND destroy_building_anim_end(j) = DESTROY_BUILDING_ANIM_END_REBEL THEN
+                IF destroy_building_anim_step(j) = tmp1 AND destroy_building_anim_end(j) = DESTROY_BUILDING_ANIM_END_REBEL AND (#feature_flags AND FEATURE_REBEL_ANIM) <> 0 THEN
                     'crumbled under a rebel: now the same slot plays the rebel materializing, in black (the rebel's color)
                     #backtab(destroy_building_anim_index(j)) = #backtab(destroy_building_anim_index(j)) AND #NEGATE_COLOR_BITS
                     destroy_building_anim_step(j) = 0
                     destroy_building_anim_timer(j) = DESTROY_BUILDING_ANIM_FRAMES_PER_STEP
                     destroy_building_anim_end(j) = DESTROY_BUILDING_ANIM_END_SET_REBEL
                     GOSUB set_destroy_building_anim_card
-                ELSEIF destroy_building_anim_step(j) = tmp1 THEN 'done
+                ELSEIF destroy_building_anim_step(j) = tmp1 THEN 'done (for END_REBEL without FEATURE_REBEL_ANIM, end_destroy_building_anim sets the rebel right away)
                     map_index = destroy_building_anim_index(j)
                     destroy_building_anim_end_param = destroy_building_anim_end(j)
                     destroy_building_anim_step(j) = DESTROY_BUILDING_ANIM_FREE
