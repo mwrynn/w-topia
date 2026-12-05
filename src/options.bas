@@ -16,6 +16,7 @@ CONST OPTIONS_POS_FIRST_ROW = 40 'row 2: the first option's row; each option is 
 CONST OPTIONS_POS_HINT = 221     'row 11, col 1
 CONST OPTIONS_POS_HELP_TEXT = 40 'row 2: the help screen's text
 CONST OPTIONS_POS_HELP_HINT = 221 'row 11, col 1
+CONST OPTIONS_POS_PRESET_DONE = 120 'row 6, col 0: the message that a preset was set, in the PRESETS menu's empty rows (the next redraw of the list clears it)
 CONST OPTIONS_N_ROWS = 8 'how many options fit on the screen (rows 2-9); if there are more, the list scrolls
 CONST OPTIONS_POS_SCROLL_UP = 29    'row 1, col 9: arrow shown when there are options above the top row
 CONST OPTIONS_POS_SCROLL_DOWN = 209 'row 10, col 9: arrow shown when there are options below the bottom row
@@ -26,10 +27,12 @@ CONST OPTIONS_MENU_MAIN = 0
 CONST OPTIONS_MENU_PLAYER_SETUP = 1
 CONST OPTIONS_MENU_ANIMATIONS = 2
 CONST OPTIONS_MENU_ALT_VICTORY = 3
+CONST OPTIONS_MENU_ALT_SCORING = 4
+CONST OPTIONS_MENU_PRESETS = 5
 options_menu_first: 'each menu's first option
-    DATA 0, 12, 21, 24
+    DATA 0, 16, 25, 28, 32, 35
 options_menu_n: 'how many options each menu has
-    DATA 12, 9, 3, 4
+    DATA 16, 9, 3, 4, 3, 3
 
 'the number settings
 CONST OPTIONS_NUMBER_CURSOR_SPEED_1 = 0 'cursor_move_threshold(0): 1 to 16, cycling
@@ -38,36 +41,869 @@ CONST OPTIONS_NUMBER_BOAT_SPEED_1 = 2   'boat_move_threshold(0): 1 to 16, cyclin
 CONST OPTIONS_NUMBER_BOAT_SPEED_2 = 3   'boat_move_threshold(1)
 CONST OPTIONS_NUMBER_SCORE_TO_WIN = 4   'score_to_win: in 250s, 0 (off) to OPTIONS_SCORE_TO_WIN_MAX, cycling
 CONST OPTIONS_NUMBER_BEST_OF = 5        'best_of_n_games: 0 (off), 3, 5, 7 or 9, cycling
+CONST OPTIONS_NUMBER_MAP = 6            'map_number: 0 to N_MAPS - 1, cycling; shown from 1
 '(for the 4 speeds, the player is the number AND 1, and it's a cursor speed if the number is less than 2)
-CONST OPTIONS_SCORE_TO_WIN_MAX = 39   '39 * 250 = 9750, the most that fits in 4 digits
+CONST OPTIONS_SCORE_TO_WIN_MAX = 40   '40 * 250 = 10000 (the status bar's numbers have 5 digits)
 
 'what kind of value each option has
 CONST OPTIONS_KIND_FLAG = 0    'a feature flag, YES or NO
-CONST OPTIONS_KIND_PLAYER = 1  'a feature flag for whether a player is a human or the computer, HUM or CPU
+CONST OPTIONS_KIND_PLAYER = 1  'whether a player is a human, the computer, or not playing (solo play): HUM, CPU or NON (see change_player_kind)
 CONST OPTIONS_KIND_COLOR = 2   'a player's color, shown as a block in that color
 CONST OPTIONS_KIND_DONE = 3    'leaves the screen
 CONST OPTIONS_KIND_NUMBER = 4  'a number setting (see OPTIONS_NUMBER_ below)
 CONST OPTIONS_KIND_SUBMENU = 5 'opens a submenu, shown with an arrow
 CONST OPTIONS_KIND_BACK = 6    'goes back to the main menu
+CONST OPTIONS_KIND_PRESET = 7  'sets the other options to a preset (see apply_options_preset); it has no value of its own
+CONST OPTIONS_PRESET_ORIGINAL = 0
+CONST OPTIONS_PRESET_W_TOPIA = 1
 options_kind:
-    DATA OPTIONS_KIND_SUBMENU, OPTIONS_KIND_SUBMENU, OPTIONS_KIND_SUBMENU, OPTIONS_KIND_FLAG, OPTIONS_KIND_FLAG
+    DATA OPTIONS_KIND_SUBMENU, OPTIONS_KIND_SUBMENU, OPTIONS_KIND_SUBMENU, OPTIONS_KIND_SUBMENU, OPTIONS_KIND_SUBMENU
+    DATA OPTIONS_KIND_NUMBER, OPTIONS_KIND_FLAG, OPTIONS_KIND_FLAG, OPTIONS_KIND_FLAG, OPTIONS_KIND_FLAG
     DATA OPTIONS_KIND_FLAG, OPTIONS_KIND_FLAG, OPTIONS_KIND_FLAG, OPTIONS_KIND_FLAG, OPTIONS_KIND_FLAG
-    DATA OPTIONS_KIND_FLAG, OPTIONS_KIND_DONE, OPTIONS_KIND_PLAYER, OPTIONS_KIND_PLAYER, OPTIONS_KIND_COLOR
-    DATA OPTIONS_KIND_COLOR, OPTIONS_KIND_NUMBER, OPTIONS_KIND_NUMBER, OPTIONS_KIND_NUMBER, OPTIONS_KIND_NUMBER
-    DATA OPTIONS_KIND_BACK, OPTIONS_KIND_FLAG, OPTIONS_KIND_FLAG, OPTIONS_KIND_BACK, OPTIONS_KIND_FLAG
-    DATA OPTIONS_KIND_NUMBER, OPTIONS_KIND_NUMBER, OPTIONS_KIND_BACK
+    DATA OPTIONS_KIND_DONE, OPTIONS_KIND_PLAYER, OPTIONS_KIND_PLAYER, OPTIONS_KIND_COLOR, OPTIONS_KIND_COLOR
+    DATA OPTIONS_KIND_NUMBER, OPTIONS_KIND_NUMBER, OPTIONS_KIND_NUMBER, OPTIONS_KIND_NUMBER, OPTIONS_KIND_BACK
+    DATA OPTIONS_KIND_FLAG, OPTIONS_KIND_FLAG, OPTIONS_KIND_BACK, OPTIONS_KIND_FLAG, OPTIONS_KIND_NUMBER
+    DATA OPTIONS_KIND_NUMBER, OPTIONS_KIND_BACK, OPTIONS_KIND_FLAG, OPTIONS_KIND_FLAG, OPTIONS_KIND_BACK
+    DATA OPTIONS_KIND_PRESET, OPTIONS_KIND_PRESET, OPTIONS_KIND_BACK
 
 'for a flag or player option, its feature flag bit (see the FEATURE_ constants in const-game-misc.bas); for a color
 'option, its player; for a number option, which number (see OPTIONS_NUMBER_ below); for a submenu, its menu; 0 otherwise
 options_value_info:
-    DATA OPTIONS_MENU_PLAYER_SETUP, OPTIONS_MENU_ANIMATIONS, OPTIONS_MENU_ALT_VICTORY, FEATURE_RELAXED_TURNS
-    DATA FEATURE_BUILDING_UPGRADES, FEATURE_WOMPUS, FEATURE_PIRATE_BOUNTY, FEATURE_SUPER_PIRATES
-    DATA FEATURE_SPECIAL_EVENTS, FEATURE_DANGEROUS_COASTS, FEATURE_EXACT_LAND_EDGE, 0
-    DATA FEATURE_PLAYER_1_CPU, FEATURE_PLAYER_2_CPU, 0, 1
-    DATA OPTIONS_NUMBER_CURSOR_SPEED_1, OPTIONS_NUMBER_CURSOR_SPEED_2, OPTIONS_NUMBER_BOAT_SPEED_1, OPTIONS_NUMBER_BOAT_SPEED_2
-    DATA 0, FEATURE_BUILDING_ANIMS, FEATURE_REBEL_ANIM, 0
-    DATA FEATURE_PLAY_N_TURNS, OPTIONS_NUMBER_SCORE_TO_WIN, OPTIONS_NUMBER_BEST_OF, 0
+    DATA OPTIONS_MENU_PRESETS, OPTIONS_MENU_PLAYER_SETUP, OPTIONS_MENU_ANIMATIONS, OPTIONS_MENU_ALT_VICTORY, OPTIONS_MENU_ALT_SCORING
+    DATA OPTIONS_NUMBER_MAP, FEATURE_RELAXED_TURNS, FEATURE_BUILDING_UPGRADES, FEATURE_WOMPUS, FEATURE_PIRATE_BOUNTY
+    DATA FEATURE_SUPER_PIRATES, FEATURE_SPECIAL_EVENTS, FEATURE_DANGEROUS_COASTS, FEATURE_DOCKS, FEATURE_EXACT_LAND_EDGE
+    DATA 0, FEATURE_PLAYER_1_CPU, FEATURE_PLAYER_2_CPU, 0, 1
+    DATA OPTIONS_NUMBER_CURSOR_SPEED_1, OPTIONS_NUMBER_CURSOR_SPEED_2, OPTIONS_NUMBER_BOAT_SPEED_1, OPTIONS_NUMBER_BOAT_SPEED_2, 0
+    DATA FEATURE_BUILDING_ANIMS, FEATURE_REBEL_ANIM, 0, FEATURE_PLAY_N_TURNS, OPTIONS_NUMBER_SCORE_TO_WIN
+    DATA OPTIONS_NUMBER_BEST_OF, 0, FEATURE_FISH_CATCH_FOOD, FEATURE_POLLUTION, 0
+    DATA OPTIONS_PRESET_ORIGINAL, OPTIONS_PRESET_W_TOPIA, 0
 
+
+'the options' names (see draw_options), OPTIONS_NAME_LEN characters each: padded, so a scrolled row doesn't keep the end
+'of a longer name. DATA strings are Intellivision character codes (the GROM card numbers), like PRINT uses
+CONST OPTIONS_NAME_LEN = 15
+options_names:
+    DATA "PRESETS        "
+    DATA "PLAYER SETUP   "
+    DATA "ANIMATIONS     "
+    DATA "ALT VICTORY    "
+    'ALTERNATE SCORING doesn't fit in 15 (its title and help screen have it in full)
+    DATA "ALT SCORING    "
+    DATA "MAP            "
+    DATA "RELAXED TURNS  "
+    DATA "BLDG UPGRADES  "
+    DATA "WOMPUS         "
+    DATA "PIRATE BOUNTY  "
+    DATA "SUPER PIRATES  "
+    DATA "SPECIAL EVENTS "
+    DATA "DANGER COASTS  "
+    DATA "DOCKS          "
+    DATA "EXACT LAND EDGE"
+    DATA "DONE           "
+    DATA "PLAYER 1       "
+    DATA "PLAYER 2       "
+    DATA "PLAYER 1 COLOR "
+    DATA "PLAYER 2 COLOR "
+    DATA "P1 CURSOR SPEED"
+    DATA "P2 CURSOR SPEED"
+    DATA "P1 BOAT SPEED  "
+    DATA "P2 BOAT SPEED  "
+    DATA "BACK           "
+    DATA "BUILDING ANIMS "
+    DATA "REBEL RISE ANIM"
+    DATA "BACK           "
+    DATA "PLAY N TURNS   "
+    DATA "SCORE TO WIN   "
+    DATA "BEST OF N GAMES"
+    DATA "BACK           "
+    DATA "FISH CATCH FOOD"
+    DATA "ALT POLLUTION  "
+    DATA "BACK           "
+    DATA "UTOPIA DEFAULTS"
+    'W-TOPIA DEFAULTS doesn't fit in 15, so the hyphen is left out (its help screen and message have it in full)
+    DATA "WTOPIA DEFAULTS"
+    DATA "BACK           "
+
+'the help screens' text (see options_help_screen): for each option in order, its strings, each a screen position, the
+'characters, then HELP_TEXT_END; then HELP_TEXT_END in place of a position ends the option's text (DONE and BACK have
+'none). the first string is the centered title, in tan; the rest are in white. each line fits in the screen's 20 columns.
+'lines that several options share are in options_help_shared: HELP_TEXT_SHARED in place of a position, then the screen
+'position of the first of them, then which ones (one of the HELP_SHARED_ constants)
+CONST HELP_TEXT_END = 255 'past any character code or screen position
+CONST HELP_TEXT_SHARED = 254
+CONST HELP_SHARED_COMING_SOON = 0 'the note on options that don't do anything yet
+CONST HELP_SHARED_HANDICAP = 1 'the end of the speed options' text
+CONST HELP_SHARED_NOT_COLORS = 2 'the middle of the color options' text
+options_help_text:
+    'option 0: PRESETS
+    DATA 6
+    DATA "PRESETS"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Set all the options"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "at once: to Utopia's"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "(the original), or"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "to W-Topia's own"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "defaults, the"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 100
+    DATA "players' colors"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA "included."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 1: PLAYER SETUP
+    DATA 4
+    DATA "PLAYER SETUP"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "For each player:"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "human or computer or"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "none. 'None' for a"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "player means solo"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "play! Also, choose"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 100
+    DATA "custom color and"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA "cursor & boat speeds"  
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 2: ANIMATIONS
+    DATA 5
+    DATA "ANIMATIONS"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Extra animations for"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "destroyed buildings"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "and new rebels."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 3: ALT VICTORY
+    DATA 4
+    DATA "ALT VICTORY"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Other ways to win,"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "besides the best"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "score after the term"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "of office."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 4: ALT SCORING
+    DATA 1
+    DATA "ALTERNATE SCORING"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Changes to how"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "scores are worked"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "out in the original."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 5: MAP
+    DATA 8
+    DATA "MAP"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Which map to play:"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "1 the original"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "2 two big islands"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "3 archipelagos"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 100
+    DATA "4 top vs. bottom"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA "5 one big island"
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 6: RELAXED TURNS
+    DATA 3
+    DATA "RELAXED TURNS"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Allows any term of"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "office and turn"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "length from 1 to"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "255, instead of the"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "original limits"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 100
+    DATA "(1-50 turns of"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA "30-120 seconds)."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 7: BLDG UPGRADES
+    DATA 3
+    DATA "BLDG UPGRADES"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Level 2 bldgs/boats:"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "Move cursor to it"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "press appropr. key"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "such as 3 for crops"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "then ENTER. It"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 100
+    DATA "now provides extra"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA "bonus."
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 140
+    DATA ""
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 8: WOMPUS
+    'this one is 10 lines, so it starts a row higher than the others (row 1), to end before the hint on row 11
+    DATA 7
+    DATA "WOMPUS"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT - 20
+    DATA "Hunt the Wompus,"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "an elusive sea"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "creature, in your"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "fishing boat. Listen"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "for its chime -"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "higher pitch means"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 100
+    DATA "higher on the screen"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA "and vice versa."
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 140
+    DATA "Earn $$$$ if you"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 160
+    DATA "catch it!"
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 9: PIRATE BOUNTY
+    'this one is 10 lines, so it starts a row higher than the others (row 1), to end before the hint on row 11
+    DATA 3
+    DATA "PIRATE BOUNTY"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT - 20
+    DATA "Stay on a pirate in"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "a PT boat, or park"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "under it, and it"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "heats up: red,"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "yellow, white, then"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "it sinks: 10 gold!"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 100
+    DATA "But each step, 7.5%"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA "your boat's damaged;"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 140
+    DATA "if it is, it sinks."
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 160
+    DATA "Back off to mend it."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 10: SUPER PIRATES
+    DATA 3
+    DATA "SUPER PIRATES"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Super pirates."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_SHARED
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA HELP_SHARED_COMING_SOON
+    DATA HELP_TEXT_END
+    'option 11: SPECIAL EVENTS
+    DATA 3
+    DATA "SPECIAL EVENTS"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Special events."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_SHARED
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA HELP_SHARED_COMING_SOON
+    DATA HELP_TEXT_END
+    'option 12: DANGER COASTS
+    DATA 3
+    DATA "DANGER COASTS"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Dangerous coasts."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_SHARED
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA HELP_SHARED_COMING_SOON
+    DATA HELP_TEXT_END
+    'option 13: DOCKS
+    DATA 7
+    DATA "DOCKS"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Build docks: more"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "places to launch"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "your boats from, to"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "get around a"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "blockade of PT"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 100
+    DATA "boats."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_SHARED
+    DATA OPTIONS_POS_HELP_TEXT + 140
+    DATA HELP_SHARED_COMING_SOON
+    DATA HELP_TEXT_END
+    'option 14: EXACT LAND EDGE
+    DATA 2
+    DATA "EXACT LAND EDGE"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Your boats stop"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "right at the land's"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "edge, using the"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "console's own pixel-"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "by-pixel collision"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 100
+    DATA "checks, instead of"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA "square by square"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 140
+    DATA "ones."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 15: DONE
+    DATA HELP_TEXT_END
+    'option 16: PLAYER 1
+    DATA 6
+    DATA "PLAYER 1"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Whether player 1 is"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "a human (HUM), the"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "computer (CPU), or"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "not playing (NON)."
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "NON is solo play:"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 100
+    DATA "you can build on all"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA "the land."
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 140
+    DATA "CPU: coming soon."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 17: PLAYER 2
+    DATA 6
+    DATA "PLAYER 2"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Whether player 2 is"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "a human (HUM), the"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "computer (CPU), or"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "not playing (NON)."
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "NON is solo play:"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 100
+    DATA "you can build on all"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA "the land."
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 140
+    DATA "CPU: coming soon."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 18: PLAYER 1 COLOR
+    DATA 3
+    DATA "PLAYER 1 COLOR"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Player 1's color."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_SHARED
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA HELP_SHARED_NOT_COLORS
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "player 2's color."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 19: PLAYER 2 COLOR
+    DATA 3
+    DATA "PLAYER 2 COLOR"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Player 2's color."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_SHARED
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA HELP_SHARED_NOT_COLORS
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "player 1's color."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 20: P1 CURSOR SPEED
+    DATA 2
+    DATA "P1 CURSOR SPEED"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "How fast player 1's"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "cursor moves, 1 to"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "16: lower is faster."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_SHARED
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA HELP_SHARED_HANDICAP
+    DATA HELP_TEXT_END
+    'option 21: P2 CURSOR SPEED
+    DATA 2
+    DATA "P2 CURSOR SPEED"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "How fast player 2's"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "cursor moves, 1 to"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "16: lower is faster."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_SHARED
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA HELP_SHARED_HANDICAP
+    DATA HELP_TEXT_END
+    'option 22: P1 BOAT SPEED
+    DATA 3
+    DATA "P1 BOAT SPEED"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "How fast player 1's"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "boats move, 1 to 16:"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "lower is faster."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_SHARED
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA HELP_SHARED_HANDICAP
+    DATA HELP_TEXT_END
+    'option 23: P2 BOAT SPEED
+    DATA 3
+    DATA "P2 BOAT SPEED"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "How fast player 2's"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "boats move, 1 to 16:"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "lower is faster."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_SHARED
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA HELP_SHARED_HANDICAP
+    DATA HELP_TEXT_END
+    'option 24: BACK
+    DATA HELP_TEXT_END
+    'option 25: BUILDING ANIMS
+    DATA 3
+    DATA "BUILDING ANIMS"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "A destroyed building"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "crumbles to the"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "ground, instead of"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "disappearing right"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "away."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 26: REBEL RISE ANIM
+    DATA 2
+    DATA "REBEL RISE ANIM"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "A new rebel rises up"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "out of the ground,"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "instead of appearing"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "right away."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 27: BACK
+    DATA HELP_TEXT_END
+    'option 28: PLAY N TURNS
+    DATA 4
+    DATA "PLAY N TURNS"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "The game lasts a"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "term of office: a"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "number of turns."
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "If NO, it isn't"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "asked for."
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA "If SCORE TO WIN is"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 140
+    DATA "enabled, the game"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 160
+    DATA "may end sooner."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 29: SCORE TO WIN
+    DATA 4
+    DATA "SCORE TO WIN"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "The first player to"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "reach this score"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "wins. Off if 0."
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "At least 1000 is"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "recommended. It's"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 100
+    DATA "checked at the end"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA "of each turn: then"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 140
+    DATA "the higher total"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 160
+    DATA "wins."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 30: BEST OF N GAMES
+    DATA 2
+    DATA "BEST OF N GAMES"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "A tournament: play"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "3, 5, 7 or 9 games"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "in a row. Whoever"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "wins the most games"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "wins it. Off if 0."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_SHARED
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA HELP_SHARED_COMING_SOON
+    DATA HELP_TEXT_END
+    'option 31: BACK
+    DATA HELP_TEXT_END
+    'option 32: FISH CATCH FOOD
+    DATA 2
+    DATA "FISH CATCH FOOD"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Fishing boats don't"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "count as food just"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "for being there."
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "Instead, every 5"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "fish your boats"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 100
+    DATA "catch in a turn"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA "counts as 1 food, the"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 140
+    DATA "same as a crop."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 33: POLLUTION
+    DATA 5
+    DATA "ALT POLLUTION"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Factories add to"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "deaths by how close"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "they are to crops,"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "houses and schools,"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "yours or not:"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 100
+    DATA "next to one: +2"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA "2 squares away: +1"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 140
+    DATA "farther: none."
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 160
+    DATA "(Normally +1 each.)"
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 34: BACK
+    DATA HELP_TEXT_END
+    'option 35: UTOPIA DEFAULTS
+    DATA 2
+    DATA "UTOPIA DEFAULTS"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "Turns off all of"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "W-Topia's new"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "features, to play"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "like the original"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "Utopia."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 36: WTOPIA DEFAULTS
+    DATA 2
+    DATA "W-TOPIA DEFAULTS"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT
+    DATA "W-Topia's own picks,"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 20
+    DATA "which the game"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 40
+    DATA "starts with: the new"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 60
+    DATA "animations, building"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 80
+    DATA "upgrades, exact land"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 100
+    DATA "edges, fish catch"
+    DATA HELP_TEXT_END
+    DATA OPTIONS_POS_HELP_TEXT + 120
+    DATA "food and pollution."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'option 37: BACK
+    DATA HELP_TEXT_END
+
+'options_help_shared: the lines several options' help text shares (see options_help_text), each set laid out the same
+'way, but with screen positions relative to where the option puts them, and all in white
+options_help_shared:
+    'HELP_SHARED_COMING_SOON
+    DATA 0
+    DATA "Coming soon: this"
+    DATA HELP_TEXT_END
+    DATA 20
+    DATA "does nothing yet."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'HELP_SHARED_HANDICAP
+    DATA 0
+    DATA "Default is 7. Keep"
+    DATA HELP_TEXT_END
+    DATA 20
+    DATA "both players the"
+    DATA HELP_TEXT_END
+    DATA 40
+    DATA "same to be fair, or"
+    DATA HELP_TEXT_END
+    DATA 60
+    DATA "change one for a"
+    DATA HELP_TEXT_END
+    DATA 80
+    DATA "handicap."
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
+    'HELP_SHARED_NOT_COLORS
+    DATA 0
+    DATA "Not blue or tan,"
+    DATA HELP_TEXT_END
+    DATA 20
+    DATA "which are the sea"
+    DATA HELP_TEXT_END
+    DATA 40
+    DATA "and the land, or"
+    DATA HELP_TEXT_END
+    DATA HELP_TEXT_END
 
 'the colors a player can be, in the order they cycle through: all but blue and tan, since those are the sea and the land.
 '(colors 8-15 work on the status bar through GRAM copies of the digits; see show_status_number)
@@ -141,11 +977,12 @@ options_preview_script_pose:
 CONST OPTIONS_INPUT_NONE = 0
 CONST OPTIONS_INPUT_UP = 1     'disc up: highlight the option above
 CONST OPTIONS_INPUT_DOWN = 2   'disc down: highlight the option below
-CONST OPTIONS_INPUT_TOGGLE = 3 'disc right or a side button: change the highlighted option (the next color, or the next number, for a color or number), open a submenu, go back, or leave on DONE
-CONST OPTIONS_INPUT_PREV = 4   'disc left: in a submenu, go back to the main menu; in the main menu, same as OPTIONS_INPUT_TOGGLE, but the previous color or number
+CONST OPTIONS_INPUT_TOGGLE = 3 'disc right: change the highlighted option (the next color, or the next number, for a color or number), open a submenu, go back, or leave on DONE
+CONST OPTIONS_INPUT_PREV = 4   'disc left: in a submenu, go back to the main menu; in the main menu, nothing
 CONST OPTIONS_INPUT_HELP = 5   'CLEAR: the help screen for the highlighted option
 CONST OPTIONS_INPUT_DONE = 6   'ENTER: leave the screen (in the main menu) or go back to it (in a submenu)
-CONST OPTIONS_INPUT_DECREMENT = 7 'a side button held with disc left: same as OPTIONS_INPUT_PREV in the main menu, but in a submenu too (instead of going back); not mentioned on the screen
+CONST OPTIONS_INPUT_DECREMENT = 7 'a side button held with disc left: change the highlighted option the other way (the previous color or number), in any menu; not mentioned on the screen
+CONST OPTIONS_INPUT_INCREMENT = 8 'a side button held with disc right: same as OPTIONS_INPUT_TOGGLE (disc right), but its own input, so that while holding a side button, right and left can go back and forth through the values
 CONST OPTIONS_INPUT_JUMP = 10  'plus the key, for keys 1-9 (11-19): highlight the menu's 1st-9th option (each key is its own input, so they're each a new press)
 
 'to save memory, this screen borrows variables from the game that aren't in use yet (init sets them all up for the game
@@ -157,6 +994,7 @@ CONST OPTIONS_INPUT_JUMP = 10  'plus the key, for keys 1-9 (11-19): highlight th
 '   dying_boat_backtab_index: the frame before's input
 '   registered_command(0): 1 once DONE is chosen
 '   key_pressed(0): key pressed (see get_params_key_press)
+'   #tmp_frame: the index into options_help_text, on a help screen (see options_help_screen)
 '   for the color preview (see update_options_preview):
 '   cur_y(0): the option being previewed, or OPTIONS_PREVIEW_NONE
 '   anim_frame_timer(0): frames left before the preview starts; then its move points, like cur_x_move_points in the game;
@@ -170,12 +1008,12 @@ CONST OPTIONS_INPUT_JUMP = 10  'plus the key, for keys 1-9 (11-19): highlight th
 
 'PROCEDURE options_screen: lets the player turn features on or off (see the FEATURE_ constants in const-game-misc.bas)
 '   and change settings, in a main menu and its submenus. disc up and down move the highlight (the list scrolls if it
-'   doesn't fit); disc right or a side button change the highlighted option or open its submenu, and so does disc left
-'   in the main menu, but in a submenu it goes back; CLEAR shows what it does; ENTER, DONE or BACK leave the submenu or
+'   doesn't fit); disc right changes the highlighted option or opens its submenu, and disc left goes back from a
+'   submenu (it does nothing in the main menu); CLEAR shows what it does; ENTER, DONE or BACK leave the submenu or
 '   the screen; keys 1-9 jump to the menu's 1st-9th option
 'PRECONDITIONS:
-'   #feature_flags, player_color, the move thresholds and the victory settings are set (see init_feature_flags,
-'   init_player_default_colors, init_move_thresholds, init_victory_settings)
+'   #feature_flags, player_color, the move thresholds, the victory settings and map_number are set (see init_feature_flags,
+'   init_player_default_colors, init_move_thresholds, init_victory_settings, init_map_number)
 'PARAMETERS:
 '   none
 'RETURNS:
@@ -196,9 +1034,6 @@ options_screen: PROCEDURE
         WAIT
         GOSUB get_options_input
 
-        IF seconds_left = OPTIONS_INPUT_TOGGLE AND dying_boat_backtab_index = OPTIONS_INPUT_DECREMENT THEN 'letting go of disc left, still holding the side button, isn't a new press
-            dying_boat_backtab_index = seconds_left
-        END IF
         IF seconds_left <> dying_boat_backtab_index THEN 'only act on a new press
             IF seconds_left > OPTIONS_INPUT_JUMP THEN 'keys 1-9: the menu's 1st-9th option, if it has that many
                 IF seconds_left - OPTIONS_INPUT_JUMP <= options_menu_n(registered_command(1)) THEN
@@ -238,33 +1073,49 @@ options_screen: PROCEDURE
                     GOSUB change_options_number
                     GOSUB draw_options
                     GOSUB play_sound_click_over_music 'the title music is still playing
-                ELSEIF options_kind(backtab_anim_frame) = OPTIONS_KIND_FLAG OR options_kind(backtab_anim_frame) = OPTIONS_KIND_PLAYER THEN
+                ELSEIF options_kind(backtab_anim_frame) = OPTIONS_KIND_PLAYER THEN
+                    GOSUB change_player_kind
+                    GOSUB draw_options
+                    GOSUB play_sound_click_over_music 'the title music is still playing
+                ELSEIF options_kind(backtab_anim_frame) = OPTIONS_KIND_FLAG THEN
                     #feature_flags = #feature_flags XOR options_value_info(backtab_anim_frame)
                     GOSUB draw_options
                     GOSUB play_sound_click_over_music 'the title music is still playing
                 END IF
-            ELSEIF seconds_left = OPTIONS_INPUT_PREV AND registered_command(1) <> OPTIONS_MENU_MAIN THEN 'left always goes back from a submenu
-                GOSUB options_back_to_main_menu
-                GOSUB play_sound_click_over_music 'the title music is still playing
-            ELSEIF seconds_left = OPTIONS_INPUT_TOGGLE OR seconds_left = OPTIONS_INPUT_PREV THEN
+            ELSEIF seconds_left = OPTIONS_INPUT_PREV THEN 'left goes back from a submenu, and does nothing in the main menu (so it isn't mistaken for changing a value there, which it can't do in a submenu)
+                IF registered_command(1) <> OPTIONS_MENU_MAIN THEN
+                    GOSUB options_back_to_main_menu
+                    GOSUB play_sound_click_over_music 'the title music is still playing
+                END IF
+            ELSEIF seconds_left = OPTIONS_INPUT_TOGGLE OR seconds_left = OPTIONS_INPUT_INCREMENT THEN
                 IF options_kind(backtab_anim_frame) = OPTIONS_KIND_DONE THEN
                     registered_command(0) = 1
                 ELSEIF options_kind(backtab_anim_frame) = OPTIONS_KIND_BACK THEN
                     GOSUB options_back_to_main_menu
                 ELSEIF options_kind(backtab_anim_frame) = OPTIONS_KIND_SUBMENU THEN
-                    IF seconds_left = OPTIONS_INPUT_TOGGLE THEN 'only right (or a side button) goes into a submenu, since left goes back out
-                        registered_command(1) = options_value_info(backtab_anim_frame)
-                        backtab_anim_frame = options_menu_first(registered_command(1))
-                        backtab_anim_frame_timer = backtab_anim_frame
-                        GOSUB draw_options_screen
-                    END IF
+                    registered_command(1) = options_value_info(backtab_anim_frame)
+                    backtab_anim_frame = options_menu_first(registered_command(1))
+                    backtab_anim_frame_timer = backtab_anim_frame
+                    GOSUB draw_options_screen
                 ELSEIF options_kind(backtab_anim_frame) = OPTIONS_KIND_COLOR THEN
                     GOSUB change_player_color
                     GOSUB draw_options
                 ELSEIF options_kind(backtab_anim_frame) = OPTIONS_KIND_NUMBER THEN
                     GOSUB change_options_number
                     GOSUB draw_options
-                ELSE 'a flag or player option
+                ELSEIF options_kind(backtab_anim_frame) = OPTIONS_KIND_PLAYER THEN
+                    GOSUB change_player_kind
+                    GOSUB draw_options
+                ELSEIF options_kind(backtab_anim_frame) = OPTIONS_KIND_PRESET THEN
+                    GOSUB apply_options_preset
+                    GOSUB draw_options
+                    'so it's clear something happened (the presets have no value to change): a message under the list
+                    IF options_value_info(backtab_anim_frame) = OPTIONS_PRESET_ORIGINAL THEN
+                        PRINT AT OPTIONS_POS_PRESET_DONE COLOR WHITE, " UTOPIA DEFAULTS SET"
+                    ELSE
+                        PRINT AT OPTIONS_POS_PRESET_DONE COLOR WHITE, "W-TOPIA DEFAULTS SET"
+                    END IF
+                ELSE 'a flag option
                     #feature_flags = #feature_flags XOR options_value_info(backtab_anim_frame)
                     GOSUB draw_options
                 END IF
@@ -341,9 +1192,15 @@ draw_options_screen:    PROCEDURE
     ELSEIF registered_command(1) = OPTIONS_MENU_ANIMATIONS THEN
         PRINT AT 5 COLOR TAN, "ANIMATIONS"
         #backtab(3) = CARD_BASELINE + CARD_NUM_OPTIONS_BACK_ARROW * CARD_MULT + TAN 'disc left goes back
-    ELSE
+    ELSEIF registered_command(1) = OPTIONS_MENU_PRESETS THEN
+        PRINT AT 6 COLOR TAN, "PRESETS"
+        #backtab(4) = CARD_BASELINE + CARD_NUM_OPTIONS_BACK_ARROW * CARD_MULT + TAN 'disc left goes back
+    ELSEIF registered_command(1) = OPTIONS_MENU_ALT_VICTORY THEN
         PRINT AT 4 COLOR TAN, "ALT VICTORY"
         #backtab(2) = CARD_BASELINE + CARD_NUM_OPTIONS_BACK_ARROW * CARD_MULT + TAN 'disc left goes back
+    ELSE
+        PRINT AT 2 COLOR TAN, "ALTERNATE SCORING" 'a column right of center, to leave room for the arrow
+        #backtab(0) = CARD_BASELINE + CARD_NUM_OPTIONS_BACK_ARROW * CARD_MULT + TAN 'disc left goes back
     END IF
     IF registered_command(1) = OPTIONS_MENU_MAIN THEN
         PRINT AT OPTIONS_POS_HINT COLOR TAN, "CLR=HELP ENTR=DONE"
@@ -389,66 +1246,12 @@ draw_options:   PROCEDURE
                 PRINT AT tmp2 COLOR BLACK, " "
             END IF
 
-            'names are padded to 15 characters (columns 2-16), so a scrolled row doesn't keep the end of a longer name
-            IF tmp1 = 0 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "PLAYER SETUP   "
-            ELSEIF tmp1 = 1 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "ANIMATIONS     "
-            ELSEIF tmp1 = 2 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "ALT VICTORY    "
-            ELSEIF tmp1 = 3 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "RELAXED TURNS  "
-            ELSEIF tmp1 = 4 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "BLDG UPGRADES  "
-            ELSEIF tmp1 = 5 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "WOMPUS         "
-            ELSEIF tmp1 = 6 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "PIRATE BOUNTY  "
-            ELSEIF tmp1 = 7 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "SUPER PIRATES  "
-            ELSEIF tmp1 = 8 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "SPECIAL EVENTS "
-            ELSEIF tmp1 = 9 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "DANGER COASTS  "
-            ELSEIF tmp1 = 10 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "EXACT LAND EDGE"
-            ELSEIF tmp1 = 11 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "DONE           "
-            ELSEIF tmp1 = 12 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "PLAYER 1       "
-            ELSEIF tmp1 = 13 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "PLAYER 2       "
-            ELSEIF tmp1 = 14 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "PLAYER 1 COLOR "
-            ELSEIF tmp1 = 15 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "PLAYER 2 COLOR "
-            ELSEIF tmp1 = 16 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "P1 CURSOR SPEED"
-            ELSEIF tmp1 = 17 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "P2 CURSOR SPEED"
-            ELSEIF tmp1 = 18 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "P1 BOAT SPEED  "
-            ELSEIF tmp1 = 19 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "P2 BOAT SPEED  "
-            ELSEIF tmp1 = 20 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "BACK           "
-            ELSEIF tmp1 = 21 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "BUILDING ANIMS "
-            ELSEIF tmp1 = 22 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "REBEL RISE ANIM"
-            ELSEIF tmp1 = 23 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "BACK           "
-            ELSEIF tmp1 = 24 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "PLAY N TURNS   "
-            ELSEIF tmp1 = 25 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "SCORE TO WIN   "
-            ELSEIF tmp1 = 26 THEN
-                PRINT AT tmp2 + 2 COLOR tmp3, "BEST OF N GAMES"
-            ELSE
-                PRINT AT tmp2 + 2 COLOR tmp3, "BACK           "
-            END IF
+            'the name, in columns 2-16 (see options_names)
+            FOR j = 0 TO (OPTIONS_NAME_LEN - 1)
+                #backtab(tmp2 + 2 + j) = options_names(tmp1 * OPTIONS_NAME_LEN + j) * 8 + tmp3
+            NEXT j
 
-            'the value, in columns 17-19 (16-19 for a 4-digit score)
+            'the value, in columns 17-19 (15-19 for SCORE TO WIN)
             IF options_kind(tmp1) = OPTIONS_KIND_FLAG THEN
                 IF #feature_flags AND options_value_info(tmp1) THEN
                     PRINT AT tmp2 + 17 COLOR tmp3, "YES"
@@ -456,7 +1259,10 @@ draw_options:   PROCEDURE
                     PRINT AT tmp2 + 17 COLOR tmp3, "NO "
                 END IF
             ELSEIF options_kind(tmp1) = OPTIONS_KIND_PLAYER THEN
-                IF #feature_flags AND options_value_info(tmp1) THEN
+                'NON if the option's player is absent_player: PLAYER 1's option has FEATURE_PLAYER_1_CPU, PLAYER 2's has FEATURE_PLAYER_2_CPU
+                IF (absent_player = 0 AND options_value_info(tmp1) = FEATURE_PLAYER_1_CPU) OR (absent_player = 1 AND options_value_info(tmp1) = FEATURE_PLAYER_2_CPU) THEN
+                    PRINT AT tmp2 + 17 COLOR tmp3, "NON"
+                ELSEIF #feature_flags AND options_value_info(tmp1) THEN
                     PRINT AT tmp2 + 17 COLOR tmp3, "CPU"
                 ELSE
                     PRINT AT tmp2 + 17 COLOR tmp3, "HUM"
@@ -466,11 +1272,14 @@ draw_options:   PROCEDURE
                     PRINT AT tmp2 + 17 COLOR tmp3, <.3>cursor_move_threshold(options_value_info(tmp1) AND 1)
                 ELSEIF options_value_info(tmp1) <= OPTIONS_NUMBER_BOAT_SPEED_2 THEN
                     PRINT AT tmp2 + 17 COLOR tmp3, <.3>boat_move_threshold(options_value_info(tmp1) AND 1)
+                ELSEIF options_value_info(tmp1) = OPTIONS_NUMBER_MAP THEN
+                    PRINT AT tmp2 + 17 COLOR tmp3, <.3>map_number + 1
                 ELSEIF options_value_info(tmp1) = OPTIONS_NUMBER_SCORE_TO_WIN THEN
+                    'in columns 15-19: 10000 has 5 digits (SCORE TO WIN's name ends at column 13)
                     IF score_to_win = 0 THEN
-                        PRINT AT tmp2 + 16 COLOR tmp3, " OFF"
+                        PRINT AT tmp2 + 15 COLOR tmp3, "  OFF"
                     ELSE
-                        PRINT AT tmp2 + 16 COLOR tmp3, <.4>score_to_win * 250
+                        PRINT AT tmp2 + 15 COLOR tmp3, <.5>score_to_win * SCORE_TO_WIN_UNIT
                     END IF
                 ELSE
                     IF best_of_n_games = 0 THEN
@@ -491,17 +1300,84 @@ draw_options:   PROCEDURE
             ELSEIF options_kind(tmp1) = OPTIONS_KIND_SUBMENU THEN 'an arrow, in the row's color
                 PRINT AT tmp2 + 17 COLOR tmp3, "   "
                 #backtab(tmp2 + 18) = CARD_BASELINE + CARD_NUM_OPTIONS_ARROW * CARD_MULT + tmp3
-            ELSE 'DONE and BACK have no value
+            ELSE 'DONE, BACK and the presets have no value
                 PRINT AT tmp2 + 17 COLOR tmp3, "   "
             END IF
         END IF
     NEXT i
 END
 
-'PROCEDURE change_player_color: changes the highlighted color option's player to the next color in options_colors (or the
-'   previous, for OPTIONS_INPUT_PREV), skipping the other player's color, since boats' owners are found by their color
+'PROCEDURE apply_options_preset: sets the options to the highlighted preset: the feature flags (FEATURE_FLAGS_ORIGINAL or
+'   FEATURE_FLAGS_W_TOPIA), and the rest back to their defaults: both players HUM (and playing), their colors, the
+'   speeds, the map and the victory settings
 'PRECONDITIONS:
-'   backtab_anim_frame is a color option and seconds_left is OPTIONS_INPUT_TOGGLE or OPTIONS_INPUT_PREV (borrowed; see above)
+'   backtab_anim_frame is a preset option (borrowed; see above)
+'RETURNS:
+'   #feature_flags, absent_player, player_color, cursor_move_threshold, boat_move_threshold, map_number, score_to_win,
+'   best_of_n_games
+apply_options_preset:   PROCEDURE
+    IF options_value_info(backtab_anim_frame) = OPTIONS_PRESET_ORIGINAL THEN
+        #feature_flags = FEATURE_FLAGS_ORIGINAL
+    ELSE
+        #feature_flags = FEATURE_FLAGS_W_TOPIA
+    END IF
+    absent_player = NO_ABSENT_PLAYER
+    GOSUB init_player_default_colors
+    GOSUB init_move_thresholds
+    GOSUB init_map_number
+    GOSUB init_victory_settings
+END
+
+'PROCEDURE change_player_kind: changes the highlighted player option to the next of HUM, CPU and NON, round and round
+'   (or the previous, for OPTIONS_INPUT_DECREMENT). NON is solo play (see absent_player): only one player can be NON, so
+'   making one NON when the other already is puts the other back to HUM
+'PRECONDITIONS:
+'   backtab_anim_frame is a player option and seconds_left is OPTIONS_INPUT_TOGGLE, OPTIONS_INPUT_INCREMENT or
+'   OPTIONS_INPUT_DECREMENT (borrowed; see above)
+'RETURNS:
+'   #feature_flags (the player's CPU bit, and the other's if it goes back to HUM), absent_player
+change_player_kind: PROCEDURE
+    'tmp1 is the option's player: 0 for PLAYER 1 (its feature flag is FEATURE_PLAYER_1_CPU), 1 for PLAYER 2
+    IF options_value_info(backtab_anim_frame) = FEATURE_PLAYER_1_CPU THEN
+        tmp1 = 0
+    ELSE
+        tmp1 = 1
+    END IF
+
+    'tmp2 is the player's kind now: 0 HUM, 1 CPU, 2 NON; then the new one
+    IF absent_player = tmp1 THEN
+        tmp2 = 2
+    ELSEIF #feature_flags AND options_value_info(backtab_anim_frame) THEN
+        tmp2 = 1
+    ELSE
+        tmp2 = 0
+    END IF
+    IF seconds_left = OPTIONS_INPUT_DECREMENT THEN
+        tmp2 = tmp2 + 2 'back one, round and round
+    ELSE
+        tmp2 = tmp2 + 1
+    END IF
+    IF tmp2 >= 3 THEN
+        tmp2 = tmp2 - 3
+    END IF
+
+    'start from HUM (no CPU bit, not absent), then make it the new kind
+    #feature_flags = #feature_flags AND (NOT options_value_info(backtab_anim_frame))
+    IF absent_player = tmp1 THEN
+        absent_player = NO_ABSENT_PLAYER
+    END IF
+    IF tmp2 = 1 THEN
+        #feature_flags = #feature_flags OR options_value_info(backtab_anim_frame)
+    ELSEIF tmp2 = 2 THEN
+        'if the other player was NON, this puts them back to HUM: their CPU bit was cleared when they became NON (above)
+        absent_player = tmp1
+    END IF
+END
+
+'PROCEDURE change_player_color: changes the highlighted color option's player to the next color in options_colors (or the
+'   previous, for OPTIONS_INPUT_DECREMENT), skipping the other player's color, since boats' owners are found by their color
+'PRECONDITIONS:
+'   backtab_anim_frame is a color option and seconds_left is OPTIONS_INPUT_TOGGLE, OPTIONS_INPUT_INCREMENT or OPTIONS_INPUT_DECREMENT (borrowed; see above)
 'RETURNS:
 '   player_color for that player
 change_player_color:    PROCEDURE
@@ -515,7 +1391,7 @@ change_player_color:    PROCEDURE
     NEXT i
 
     DO
-        IF seconds_left = OPTIONS_INPUT_PREV OR seconds_left = OPTIONS_INPUT_DECREMENT THEN
+        IF seconds_left = OPTIONS_INPUT_DECREMENT THEN
             IF tmp2 = 0 THEN
                 tmp2 = OPTIONS_N_COLORS - 1
             ELSE
@@ -743,14 +1619,14 @@ hide_options_preview:   PROCEDURE
 END
 
 'PROCEDURE change_options_number: changes the highlighted number option to its next value (or its previous, for
-'   OPTIONS_INPUT_PREV), cycling (see the OPTIONS_NUMBER_ constants)
+'   OPTIONS_INPUT_DECREMENT), cycling (see the OPTIONS_NUMBER_ constants)
 'PRECONDITIONS:
-'   backtab_anim_frame is a number option and seconds_left is OPTIONS_INPUT_TOGGLE or OPTIONS_INPUT_PREV (borrowed; see above)
+'   backtab_anim_frame is a number option and seconds_left is OPTIONS_INPUT_TOGGLE, OPTIONS_INPUT_INCREMENT or OPTIONS_INPUT_DECREMENT (borrowed; see above)
 'RETURNS:
-'   cursor_move_threshold, boat_move_threshold (for a player), score_to_win or best_of_n_games
+'   cursor_move_threshold, boat_move_threshold (for a player), score_to_win, best_of_n_games or map_number
 change_options_number:  PROCEDURE
     IF options_value_info(backtab_anim_frame) = OPTIONS_NUMBER_BEST_OF THEN 'not 1 at a time: 0 (off), 3, 5, 7, 9
-        IF seconds_left = OPTIONS_INPUT_PREV OR seconds_left = OPTIONS_INPUT_DECREMENT THEN
+        IF seconds_left = OPTIONS_INPUT_DECREMENT THEN
             IF best_of_n_games = 0 THEN
                 best_of_n_games = 9
             ELSEIF best_of_n_games = 3 THEN
@@ -775,6 +1651,10 @@ change_options_number:  PROCEDURE
         tmp1 = 0
         tmp2 = OPTIONS_SCORE_TO_WIN_MAX
         tmp3 = score_to_win
+    ELSEIF options_value_info(backtab_anim_frame) = OPTIONS_NUMBER_MAP THEN
+        tmp1 = 0
+        tmp2 = N_MAPS - 1
+        tmp3 = map_number
     ELSE
         tmp1 = MOVE_THRESHOLD_MIN
         tmp2 = MOVE_THRESHOLD_MAX
@@ -785,7 +1665,7 @@ change_options_number:  PROCEDURE
         END IF
     END IF
 
-    IF seconds_left = OPTIONS_INPUT_PREV OR seconds_left = OPTIONS_INPUT_DECREMENT THEN
+    IF seconds_left = OPTIONS_INPUT_DECREMENT THEN
         IF tmp3 = tmp1 THEN
             tmp3 = tmp2
         ELSE
@@ -801,6 +1681,8 @@ change_options_number:  PROCEDURE
 
     IF options_value_info(backtab_anim_frame) = OPTIONS_NUMBER_SCORE_TO_WIN THEN
         score_to_win = tmp3
+    ELSEIF options_value_info(backtab_anim_frame) = OPTIONS_NUMBER_MAP THEN
+        map_number = tmp3
     ELSEIF options_value_info(backtab_anim_frame) < OPTIONS_NUMBER_BOAT_SPEED_1 THEN
         cursor_move_threshold(options_value_info(backtab_anim_frame) AND 1) = tmp3
     ELSE
@@ -836,10 +1718,11 @@ get_options_input:  PROCEDURE
     'tmp1 is both controllers' input
     tmp1 = CONT
     IF (tmp1 AND $E0) = SIDE_BUTTON_TOP OR (tmp1 AND $E0) = SIDE_BUTTON_LEFT_BOTTOM OR (tmp1 AND $E0) = SIDE_BUTTON_RIGHT_BOTTOM THEN
+        'a side button on its own does nothing; it's only for going back and forth through values with the disc
         IF direction_offset_x(tmp1 AND $1F) < 0 THEN 'with disc left: the previous value (a hidden trick; it doesn't go back)
             seconds_left = OPTIONS_INPUT_DECREMENT
-        ELSE
-            seconds_left = OPTIONS_INPUT_TOGGLE
+        ELSEIF direction_offset_x(tmp1 AND $1F) > 0 THEN 'with disc right: same as disc right
+            seconds_left = OPTIONS_INPUT_INCREMENT
         END IF
     ELSEIF (tmp1 AND $E0) = 0 AND (tmp1 AND $1F) <> 0 THEN 'the disc
         IF direction_offset_y(tmp1 AND $1F) < 0 THEN
@@ -862,192 +1745,82 @@ END
 options_help_screen:    PROCEDURE
     CLS
 
-    'each line fits in the screen's 20 columns
-    IF backtab_anim_frame = 0 THEN
-        PRINT AT 4 COLOR TAN, "PLAYER SETUP" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "For each player:"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "human or computer,"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "color, and cursor"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "and boat speeds."
-    ELSEIF backtab_anim_frame = 1 THEN
-        PRINT AT 5 COLOR TAN, "ANIMATIONS" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "Extra animations for"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "destroyed buildings"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "and new rebels."
-    ELSEIF backtab_anim_frame = 2 THEN
-        PRINT AT 4 COLOR TAN, "ALT VICTORY" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "Other ways to win,"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "besides the best"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "score after the term"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "of office."
-    ELSEIF backtab_anim_frame = 3 THEN
-        PRINT AT 3 COLOR TAN, "RELAXED TURNS" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "Allows any term of"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "office and turn"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "length from 1 to"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "255, instead of the"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "original limits"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 100 COLOR WHITE, "(1-50 turns of"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 120 COLOR WHITE, "30-120 seconds)."
-    ELSEIF backtab_anim_frame = 4 THEN
-        PRINT AT 3 COLOR TAN, "BLDG UPGRADES" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "Building upgrades."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "Coming soon: this"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "does nothing yet."
-    ELSEIF backtab_anim_frame = 5 THEN
-        PRINT AT 7 COLOR TAN, "WOMPUS" 'centered
-        'this one is 10 lines, so it starts a row higher than the others (row 1), to end before the hint on row 11
-        PRINT AT OPTIONS_POS_HELP_TEXT - 20 COLOR WHITE, "Hunt the Wompus,"
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "an elusive sea"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "creature, in your"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "fishing boat. Listen"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "for its click."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "Higher pitch means"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 100 COLOR WHITE, "higher on the screen"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 120 COLOR WHITE, "and vice versa."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 140 COLOR WHITE, "Earn $$$$ if you"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 160 COLOR WHITE, "catch it!"
-    ELSEIF backtab_anim_frame = 6 THEN
-        PRINT AT 3 COLOR TAN, "PIRATE BOUNTY" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "A bounty for sinking"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "pirates."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "Coming soon: this"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "does nothing yet."
-    ELSEIF backtab_anim_frame = 7 THEN
-        PRINT AT 3 COLOR TAN, "SUPER PIRATES" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "Super pirates."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "Coming soon: this"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "does nothing yet."
-    ELSEIF backtab_anim_frame = 8 THEN
-        PRINT AT 3 COLOR TAN, "SPECIAL EVENTS" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "Special events."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "Coming soon: this"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "does nothing yet."
-    ELSEIF backtab_anim_frame = 9 THEN
-        PRINT AT 3 COLOR TAN, "DANGER COASTS" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "Dangerous coasts."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "Coming soon: this"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "does nothing yet."
-    ELSEIF backtab_anim_frame = 10 THEN
-        PRINT AT 2 COLOR TAN, "EXACT LAND EDGE" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "Boats stop right at"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "the land's edge,"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "using the console's"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "own pixel-by-pixel"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "collision checks,"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 100 COLOR WHITE, "instead of square"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 120 COLOR WHITE, "by square ones."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 140 COLOR WHITE, "Coming soon: this"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 160 COLOR WHITE, "does nothing yet."
-    ELSEIF backtab_anim_frame = 12 THEN
-        PRINT AT 6 COLOR TAN, "PLAYER 1" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "Whether player 1 is"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "a human (HUM) or the"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "computer (CPU)."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "Coming soon: this"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 100 COLOR WHITE, "does nothing yet."
-    ELSEIF backtab_anim_frame = 13 THEN
-        PRINT AT 6 COLOR TAN, "PLAYER 2" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "Whether player 2 is"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "a human (HUM) or the"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "computer (CPU)."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "Coming soon: this"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 100 COLOR WHITE, "does nothing yet."
-    ELSEIF backtab_anim_frame = 14 THEN
-        PRINT AT 3 COLOR TAN, "PLAYER 1 COLOR" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "Player 1's color."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "Not blue or tan,"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "which are the sea"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "and the land, or"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "player 2's color."
-    ELSEIF backtab_anim_frame = 15 THEN
-        PRINT AT 3 COLOR TAN, "PLAYER 2 COLOR" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "Player 2's color."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "Not blue or tan,"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "which are the sea"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "and the land, or"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "player 1's color."
-    ELSEIF backtab_anim_frame = 16 THEN
-        PRINT AT 2 COLOR TAN, "P1 CURSOR SPEED" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "How fast player 1's"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "cursor moves, 1 to"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "16: lower is faster."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "Default is 7. Keep"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "both players the"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 100 COLOR WHITE, "same to be fair, or"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 120 COLOR WHITE, "change one for a"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 140 COLOR WHITE, "handicap."
-    ELSEIF backtab_anim_frame = 17 THEN
-        PRINT AT 2 COLOR TAN, "P2 CURSOR SPEED" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "How fast player 2's"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "cursor moves, 1 to"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "16: lower is faster."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "Default is 7. Keep"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "both players the"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 100 COLOR WHITE, "same to be fair, or"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 120 COLOR WHITE, "change one for a"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 140 COLOR WHITE, "handicap."
-    ELSEIF backtab_anim_frame = 18 THEN
-        PRINT AT 3 COLOR TAN, "P1 BOAT SPEED" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "How fast player 1's"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "boats move, 1 to 16:"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "lower is faster."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "Default is 7. Keep"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "both players the"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 100 COLOR WHITE, "same to be fair, or"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 120 COLOR WHITE, "change one for a"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 140 COLOR WHITE, "handicap."
-    ELSEIF backtab_anim_frame = 19 THEN
-        PRINT AT 3 COLOR TAN, "P2 BOAT SPEED" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "How fast player 2's"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "boats move, 1 to 16:"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "lower is faster."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "Default is 7. Keep"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "both players the"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 100 COLOR WHITE, "same to be fair, or"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 120 COLOR WHITE, "change one for a"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 140 COLOR WHITE, "handicap."
-    ELSEIF backtab_anim_frame = 21 THEN
-        PRINT AT 3 COLOR TAN, "BUILDING ANIMS" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "A destroyed building"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "crumbles to the"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "ground, instead of"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "disappearing right"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "away."
-    ELSEIF backtab_anim_frame = 22 THEN
-        PRINT AT 2 COLOR TAN, "REBEL RISE ANIM" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "A new rebel rises up"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "out of the ground,"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "instead of appearing"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "right away."
-    ELSEIF backtab_anim_frame = 24 THEN
-        PRINT AT 4 COLOR TAN, "PLAY N TURNS" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "The game lasts a"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "term of office: a"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "number of turns."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "If NO, it isn't"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "asked for."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 120 COLOR WHITE, "Coming soon: ending"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 140 COLOR WHITE, "the game without it."
-    ELSEIF backtab_anim_frame = 25 THEN
-        PRINT AT 4 COLOR TAN, "SCORE TO WIN" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "The first player to"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "reach this score"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "wins. Off if 0."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "At least 1000 is"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "recommended."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 120 COLOR WHITE, "Coming soon: this"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 140 COLOR WHITE, "does nothing yet."
-    ELSE
-        PRINT AT 2 COLOR TAN, "BEST OF N GAMES" 'centered
-        PRINT AT OPTIONS_POS_HELP_TEXT COLOR WHITE, "A tournament: play"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 20 COLOR WHITE, "3, 5, 7 or 9 games"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 40 COLOR WHITE, "in a row. Whoever"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 60 COLOR WHITE, "wins the most games"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 80 COLOR WHITE, "wins it. Off if 0."
-        PRINT AT OPTIONS_POS_HELP_TEXT + 120 COLOR WHITE, "Coming soon: this"
-        PRINT AT OPTIONS_POS_HELP_TEXT + 140 COLOR WHITE, "does nothing yet."
-    END IF
+    'the option's text in options_help_text (see there for how it's laid out). #tmp_frame is borrowed as the index into it
+    'first skip the options before it (j counts them): each string up to its HELP_TEXT_END (a shared one is just its 2
+    'values), until the HELP_TEXT_END that ends the option. tmp1 is a position, HELP_TEXT_SHARED, or that end
+    #tmp_frame = 0
+    j = 0
+    WHILE j < backtab_anim_frame
+        tmp1 = options_help_text(#tmp_frame)
+        #tmp_frame = #tmp_frame + 1
+        WHILE tmp1 <> HELP_TEXT_END
+            IF tmp1 = HELP_TEXT_SHARED THEN
+                #tmp_frame = #tmp_frame + 2
+            ELSE
+                WHILE options_help_text(#tmp_frame) <> HELP_TEXT_END 'the string's characters
+                    #tmp_frame = #tmp_frame + 1
+                WEND
+                #tmp_frame = #tmp_frame + 1 'its HELP_TEXT_END
+            END IF
+            tmp1 = options_help_text(#tmp_frame)
+            #tmp_frame = #tmp_frame + 1
+        WEND
+        j = j + 1
+    WEND
+
+    'then print its strings: tmp1 is the screen position, tmp2 the character, tmp3 the color (the title's tan, then white)
+    tmp3 = TAN
+    tmp1 = options_help_text(#tmp_frame)
+    #tmp_frame = #tmp_frame + 1
+    WHILE tmp1 <> HELP_TEXT_END
+        IF tmp1 = HELP_TEXT_SHARED THEN
+            'shared lines: i is the position of the first of them; tmp2 is which ones; j is the index into options_help_shared
+            i = options_help_text(#tmp_frame)
+            tmp2 = options_help_text(#tmp_frame + 1)
+            #tmp_frame = #tmp_frame + 2
+            j = 0
+            WHILE tmp2 > 0 'skip the sets before them, laid out the same way
+                tmp1 = options_help_shared(j)
+                j = j + 1
+                WHILE tmp1 <> HELP_TEXT_END
+                    WHILE options_help_shared(j) <> HELP_TEXT_END
+                        j = j + 1
+                    WEND
+                    j = j + 1
+                    tmp1 = options_help_shared(j)
+                    j = j + 1
+                WEND
+                tmp2 = tmp2 - 1
+            WEND
+            tmp1 = options_help_shared(j)
+            j = j + 1
+            WHILE tmp1 <> HELP_TEXT_END
+                tmp1 = tmp1 + i
+                tmp2 = options_help_shared(j)
+                j = j + 1
+                WHILE tmp2 <> HELP_TEXT_END
+                    #backtab(tmp1) = tmp2 * 8 + WHITE
+                    tmp1 = tmp1 + 1
+                    tmp2 = options_help_shared(j)
+                    j = j + 1
+                WEND
+                tmp1 = options_help_shared(j)
+                j = j + 1
+            WEND
+        ELSE
+            tmp2 = options_help_text(#tmp_frame)
+            #tmp_frame = #tmp_frame + 1
+            WHILE tmp2 <> HELP_TEXT_END
+                #backtab(tmp1) = tmp2 * 8 + tmp3
+                tmp1 = tmp1 + 1
+                tmp2 = options_help_text(#tmp_frame)
+                #tmp_frame = #tmp_frame + 1
+            WEND
+        END IF
+        tmp3 = WHITE
+        tmp1 = options_help_text(#tmp_frame)
+        #tmp_frame = #tmp_frame + 1
+    WEND
     PRINT AT OPTIONS_POS_HELP_HINT COLOR TAN, "Press any to return"
 
     'wait for the CLEAR to be let go, then for any input, then for that to be let go

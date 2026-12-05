@@ -48,6 +48,7 @@ update_anim_player: PROCEDURE
             IF anim_frame(p) > DESTROY_FISHING_BOAT_ANIM_FINAL_INDEX THEN 'done dying
                 current_form(p) = FORM_CURSOR
                 other_current_form(p XOR 1) = FORM_CURSOR
+                boat_edge_state(p) = 0 'the cursor isn't waiting or blocked (see check_boat_land_edge)
                 anim_frame(p) = 0
                 anim_frame_timer(p) = 0
                 #cur_f(p) = (#cur_f(p) AND #NEGATE_CARDNUM_BITS) OR (CARD_NUM_CURSOR * CARD_MULT) 'keeps the color, including bit 12 for colors 8-15

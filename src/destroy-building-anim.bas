@@ -42,10 +42,12 @@ init_destroy_building_anims:  PROCEDURE
     DIM destroy_building_anim_index(N_DESTROY_BUILDING_ANIMS) '#backtab index of the square
     DIM destroy_building_anim_end(N_DESTROY_BUILDING_ANIMS) 'what's left when done (see start_destroy_building_anim)
     DIM destroy_building_anim_reverse_param, destroy_building_anim_end_param 'parameters for start_destroy_building_anim
+    DIM destroy_building_anims_active 'how many slots are in use, so update_destroy_building_anims can skip its loop when none are
 
     FOR i = 0 TO (N_DESTROY_BUILDING_ANIMS-1)
         destroy_building_anim_step(i) = DESTROY_BUILDING_ANIM_FREE
     NEXT i
+    destroy_building_anims_active = 0
 END
 
 'PROCEDURE start_destroy_building_anim: starts a destruction animation on the square at map_index, in the first free slot
@@ -67,6 +69,7 @@ start_destroy_building_anim:  PROCEDURE
     FOR j = 0 TO (N_DESTROY_BUILDING_ANIMS-1) 'j, since weather_hit_background calls this from inside a loop on i
         IF destroy_building_anim_step(j) = DESTROY_BUILDING_ANIM_FREE THEN
             destroy_building_anim_step(j) = 0
+            destroy_building_anims_active = destroy_building_anims_active + 1
             destroy_building_anim_timer(j) = DESTROY_BUILDING_ANIM_FRAMES_PER_STEP
             destroy_building_anim_reverse(j) = destroy_building_anim_reverse_param
             destroy_building_anim_index(j) = map_index
@@ -120,6 +123,9 @@ END
 'MODIFIES:
 '   #backtab; map_index
 update_destroy_building_anims:    PROCEDURE
+    IF destroy_building_anims_active = 0 THEN 'nothing to do (the loop below takes time even when no slot is in use)
+        RETURN
+    END IF
     FOR j = 0 TO (N_DESTROY_BUILDING_ANIMS-1)
         IF destroy_building_anim_step(j) <> DESTROY_BUILDING_ANIM_FREE THEN
             destroy_building_anim_timer(j) = destroy_building_anim_timer(j) - 1
@@ -142,6 +148,7 @@ update_destroy_building_anims:    PROCEDURE
                     map_index = destroy_building_anim_index(j)
                     destroy_building_anim_end_param = destroy_building_anim_end(j)
                     destroy_building_anim_step(j) = DESTROY_BUILDING_ANIM_FREE
+                    destroy_building_anims_active = destroy_building_anims_active - 1
                     GOSUB end_destroy_building_anim
                 ELSE
                     destroy_building_anim_timer(j) = DESTROY_BUILDING_ANIM_FRAMES_PER_STEP

@@ -90,6 +90,12 @@ process_key_press:  PROCEDURE
         RETURN
     END IF
 
+    'every key press clicks, as in the original (the EXEC clicks for it); if the press isn't allowed, the razz below
+    'replaces the click
+    IF key_pressed(p) <> KEY_NOTHING THEN
+        GOSUB play_sfx_click
+    END IF
+
     IF current_form(p) = FORM_CURSOR THEN
         IF key_pressed(p) = KEY_NOTHING THEN
             'lock in building selection command once the player releases the key
@@ -118,13 +124,24 @@ process_key_press:  PROCEDURE
                 GOSUB invalid_key_press
                 RETURN
             END IF
+        ELSEIF key_pressed(p) = KEY_CLEAR THEN
+            'as in the original: CLEAR cancels the item picked, or razzes if none is
+            IF registered_command(p) = KEY_NOTHING THEN
+                GOSUB invalid_key_press
+                RETURN
+            END IF
+            registered_command(p) = KEY_NOTHING
         ELSEIF key_pressed(p) = KEY_CURSOR_SELECT THEN
             'check if cursor on boat that player owns, and if so, select the boat!
             GOSUB attempt_to_select_boat
         END IF
     ELSE 'catch-all for both boat types which can be handled the same
         IF key_pressed(p) = KEY_CURSOR_SELECT THEN
-            GOSUB attempt_to_switch_to_cursor
+            IF current_form(p) = FORM_DYING_PT_BOAT OR current_form(p) = FORM_DYING_FISHING_BOAT THEN
+                GOSUB invalid_key_press 'a sinking boat can't be parked (the original razzes)
+            ELSE
+                GOSUB attempt_to_switch_to_cursor
+            END IF
         ELSEIF key_pressed(p) = KEY_NOTHING THEN 'need to check this or when releasing KEY_CURSOR_SELECT logic flows into invalid_key_press case
             p = p 'noop
         ELSE
@@ -164,12 +181,16 @@ attempt_to_select_boat:  PROCEDURE
         current_form(p) = get_boat_type_at_cursor_result
         other_current_form(p XOR 1) = current_form(p)
         #backtab(map_index) = #backtab(map_index) AND #COLOR_STACK_BG_SHIFT 'water, keeping the background bit (see set_boat)
+        IF pt_damaged(p) = map_index THEN 'a damaged parked PT boat stays damaged, steered (see pirate_bounty_tic)
+            pt_damaged(p) = PT_DAMAGED_STEERED
+        END IF
         '"snap" current coordinates into place so that boat is not skewed - place at the top-left of selected "tile"
         'TODO: might want to move this map math to map.bas
         cur_x(p) = (map_index % 20 + 1) * 8
         cur_y(p) = (map_index / 20 + 1) * 8
         last_cur_x(p) = cur_x(p)
         last_cur_y(p) = cur_y(p)
+        boat_edge_state(p) = mirror_x(p) * BOAT_EDGE_FACING_LEFT 'a new boat isn't waiting or blocked, and faces where it faces (see check_boat_land_edge)
 
         IF current_form(p) = FORM_FISHING_BOAT THEN
             #cur_f(p) = (#cur_f(p) AND $F807) OR (CARD_NUM_FISHING_BOAT * CARD_MULT) 'AND F807 wipes all the card bits, then OR the fishing boat bits in
@@ -211,6 +232,7 @@ attempt_to_switch_to_cursor:  PROCEDURE
     building_index = 6 + current_form(p) 'a bit hacky but the form should be 1 or 2, add 6 offsets properly for boats
     current_form(p) = FORM_CURSOR
     other_current_form(p XOR 1) = FORM_CURSOR
+    boat_edge_state(p) = 0 'the cursor isn't waiting or blocked (see check_boat_land_edge)
     #cur_f(p) = (#cur_f(p) AND #NEGATE_CARDNUM_BITS) OR (CARD_NUM_CURSOR * CARD_MULT) 'keeps the color, including bit 12 for colors 8-15
 
     GOSUB get_map_index_at_cursor 
@@ -218,6 +240,9 @@ attempt_to_switch_to_cursor:  PROCEDURE
     map_index_to_set_boat_at = map_index
 
     GOSUB set_boat
+    IF pt_damaged(p) = PT_DAMAGED_STEERED THEN 'a damaged PT boat stays damaged, parked (see pirate_bounty_tic)
+        pt_damaged(p) = map_index_to_set_boat_at
+    END IF
 END
 
 'PROCEDURE can_select_boat_at_cursor: helper function to check if can select a boat at a given location
@@ -287,6 +312,42 @@ END
 'would like to move the build-related functions to build.bas
 'but they don't work positioned there - lol. figure out why (TODO)
 
+'PROCEDURE place_rebel: puts a rebel on other_p's island, on a random square it can go to (see select_rebel_index). if it
+'   lands on a building, the building is destroyed (crumbling first, if FEATURE_BUILDING_ANIMS is on); the rebel may then
+'   materialize there (if FEATURE_REBEL_ANIM is on). used for a rebel bought with the 7 key, on the opponent's island,
+'   and for one from the end of a turn, on the player's own (see end-turn.bas), as the original does for both
+'PRECONDITIONS:
+'   other_p is set
+'   #backtab has been loaded with map
+'RETURNS:
+'   ret_select_rebel_index: the square, or BACKTAB_OUT_OF_BOUNDS_INDEX if there's nowhere it can go (then nothing is done)
+'MODIFIES:
+'   #backtab; map_index, building_index, result
+place_rebel:    PROCEDURE
+    GOSUB select_rebel_index
+    IF ret_select_rebel_index = BACKTAB_OUT_OF_BOUNDS_INDEX THEN
+        RETURN
+    END IF
+    map_index = ret_select_rebel_index
+    building_index = KEY_REBEL - 1
+
+    IF result THEN 'the rebel lands on a building, destroying it
+        GOSUB play_sfx_smite
+
+        IF #feature_flags AND FEATURE_BUILDING_ANIMS THEN
+            GOSUB start_rebel_destroy_building_anim 'it crumbles, then the rebel materializes (if FEATURE_REBEL_ANIM), and is set when it's done
+            RETURN
+        END IF
+    END IF
+
+    'the rebel is set right away, on an empty square or over the building; then it may materialize there
+    GOSUB set_building
+    IF #feature_flags AND FEATURE_REBEL_ANIM THEN
+        map_index = ret_select_rebel_index 'set_building moves map_index along to check the cards after it
+        GOSUB start_rebel_materialize_anim
+    END IF
+END
+
 'builds the building at cursor location, or a boat at the dock (or auto-adjusted close-to-dock location)
 'PRECONDITIONS:
     'p is set
@@ -309,6 +370,12 @@ build:  PROCEDURE
     'any building case
     building_index = registered_command(p) - 1
     IF registered_command(p) >= KEY_FORT AND registered_command(p) <= KEY_HOUSE THEN 
+        IF #feature_flags AND FEATURE_BUILDING_UPGRADES THEN
+            GOSUB upgrade_at_cursor 'a crop or house on a crop or house: an upgrade
+            IF result THEN
+                RETURN
+            END IF
+        END IF
         GOSUB can_build_at_cursor
         IF result THEN
             #money(p) = #money(p) - build_costs(building_index)         
@@ -317,29 +384,16 @@ build:  PROCEDURE
             GOSUB invalid_key_press
         END IF
     ELSEIF registered_command(p) = KEY_REBEL THEN
-        GOSUB select_rebel_index
+        IF absent_player <> NO_ABSENT_PLAYER THEN 'solo play: there's no opponent to send one to
+            GOSUB invalid_key_press
+            RETURN
+        END IF
+        GOSUB place_rebel 'on the opponent's island (other_p)
         IF ret_select_rebel_index = BACKTAB_OUT_OF_BOUNDS_INDEX THEN 'nowhere on the opponent's island the rebel can go
             GOSUB invalid_key_press
             RETURN
         END IF
-        map_index = ret_select_rebel_index
         '#money(p) = #money(p) - build_costs(building_index)
-
-        IF result THEN 'the rebel lands on a building, destroying it
-            GOSUB play_sfx_smite
-
-            IF #feature_flags AND FEATURE_BUILDING_ANIMS THEN
-                GOSUB start_rebel_destroy_building_anim 'it crumbles, then the rebel materializes (if FEATURE_REBEL_ANIM), and is set when it's done
-                RETURN
-            END IF
-        END IF
-
-        'the rebel is set right away, on an empty square or over the building; then it may materialize there
-        GOSUB set_building
-        IF #feature_flags AND FEATURE_REBEL_ANIM THEN
-            map_index = ret_select_rebel_index 'set_building moves map_index along to check the cards after it
-            GOSUB start_rebel_materialize_anim
-        END IF
     ELSEIF registered_command(p) = KEY_PT_BOAT OR registered_command(p) = KEY_FISHING_BOAT THEN
         GOSUB can_build_at_dock
 
@@ -351,6 +405,45 @@ build:  PROCEDURE
     ELSE 'wtf case
         ASM NOP
     END IF
+END
+
+'PROCEDURE upgrade_at_cursor: with FEATURE_BUILDING_UPGRADES, building a crop on a crop, or a house on a house, on the
+'   player's own land, upgrades it to level 2 (CARD_NUM_CROPS_2 or CARD_NUM_HOUSE_2: a level 2 crop counts as 2 crops,
+'   and a level 2 house as 2 houses, at the end of a turn; see count_buildings). it costs the same as building one
+'PRECONDITIONS:
+'   p is set; registered_command(p) is a building's key; the player can afford it (see process_key_press)
+'RETURNS:
+'   result: 1 if it was upgraded (then the money is paid, and the sound plays), 0 if there's nothing here to upgrade
+'MODIFIES:
+'   #backtab at the square; map_index
+upgrade_at_cursor:  PROCEDURE
+    result = 0
+    IF registered_command(p) <> KEY_CROPS THEN
+        IF registered_command(p) <> KEY_HOUSE THEN
+            RETURN
+        END IF
+    END IF
+    GOSUB get_map_index_at_cursor
+    GOSUB get_map_ownership
+    IF map_ownership_result <> p THEN
+        RETURN
+    END IF
+
+    'the same thing, level 1, has to be there: its card (with the GRAM bit, so status bar text can't match)
+    IF registered_command(p) = KEY_CROPS THEN
+        IF (#backtab(map_index) AND #CARDNUM_AND_GRAM_BITS) <> (CARD_BASELINE + CARD_NUM_CROPS * CARD_MULT) THEN
+            RETURN
+        END IF
+        #backtab(map_index) = (#backtab(map_index) AND #NEGATE_CARDNUM_BITS) OR (CARD_NUM_CROPS_2 * CARD_MULT) 'the same color and color stack bit
+    ELSE
+        IF (#backtab(map_index) AND #CARDNUM_AND_GRAM_BITS) <> (CARD_BASELINE + CARD_NUM_HOUSE * CARD_MULT) THEN
+            RETURN
+        END IF
+        #backtab(map_index) = (#backtab(map_index) AND #NEGATE_CARDNUM_BITS) OR (CARD_NUM_HOUSE_2 * CARD_MULT)
+    END IF
+    #money(p) = #money(p) - build_costs(registered_command(p) - 1)
+    GOSUB play_sfx_upgrade
+    result = 1
 END
 
 'PROCEDURE can_build_at_cursor: helper function to check if can build buildings at a given location

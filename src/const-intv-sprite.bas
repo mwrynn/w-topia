@@ -21,4 +21,6 @@ CONST Y_MIRROR_X     = $0400
 CONST Y_MIRROR_Y     = $0800
 CONST Y_16_ROWS      = $0080 '16-row sprite (uses 2 cards: the given even card on top, the next card below)
 
+CONST A_BEHIND_BACKGROUND = $2000 'in a sprite's card (a) value: drawn behind the background's drawn pixels
+
 CONST COL_HIT_BACKGROUND = $0100 'bit 8 of a sprite's collision register (COL0-COL7): touched something drawn in the background

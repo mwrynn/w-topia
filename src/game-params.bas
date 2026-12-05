@@ -88,6 +88,7 @@ game_params_screen:  PROCEDURE
         LOOP WHILE seconds_left = 0
 
         turns_left = #score(PARAMS_NUMBER_INDEX)
+        turns_in_term = turns_left 'kept, for the Wompus (see wompus_caught)
     ELSE
         CLS
         WAIT 'MODE takes effect at the next frame, from IntyBASIC's _color variable, which PRINT COLOR changes right away; so wait before any PRINT

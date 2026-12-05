@@ -19,10 +19,6 @@ init:   PROCEDURE
     WAIT
     DEFINE CARD_NUM_CURSOR, 1, cursor_bitmap 'define cursor as card 0; 1 means load just 1 card (can do multiple)
     WAIT 'cards will get garbled if no WAIT between DEFINEs
-    DEFINE CARD_NUM_LAND, 16, land_bitmaps
-    WAIT
-    DEFINE CARD_NUM_LAND_2, 1, land_bitmaps_2 'second block of land cards, because limit of 16 cards loaded at a time
-    WAIT
     DEFINE CARD_NUM_BUILD, 9, build_bitmaps
     WAIT
     DEFINE CARD_NUM_DESTROY_FISHING_BOAT_ANIM, 5, destroy_fishing_boat_anim_bitmaps
@@ -32,6 +28,10 @@ init:   PROCEDURE
     DEFINE CARD_NUM_MATERIALIZE_REBEL_ANIM, 4, materialize_rebel_anim_bitmaps
     WAIT
     DEFINE CARD_NUM_DIGITS, 10, digit_bitmaps
+    WAIT
+    DEFINE CARD_NUM_FISH, 5, sea_bitmaps 'the fish's 4 frames, then the pirate (CARD_NUM_PIRATE)
+    WAIT
+    DEFINE CARD_NUM_CROPS_2, 2, upgraded_bitmaps 'the level 2 crop and house (the options screen used these cards before the game)
     WAIT
 
     DIM i, j 'for for loops
@@ -52,6 +52,9 @@ init:   PROCEDURE
     GOSUB init_misc
     GOSUB init_weather
     GOSUB init_destroy_building_anims
+    GOSUB init_sea
+    GOSUB init_wompus
+    ' GOSUB init_debug_perf
 END
 
 'PROCEDURE init_feature_flags: sets the feature flags to their defaults; called once at startup, before the title screen,
@@ -59,10 +62,16 @@ END
 'PRECONDITIONS:
 '   none
 'RETURNS:
-'   #feature_flags
+'   #feature_flags, absent_player
 init_feature_flags: PROCEDURE
     DIM #feature_flags 'which optional features are on; each bit is one feature (see the FEATURE_ constants in const-game-misc.bas)
     #feature_flags = FEATURE_FLAGS_DEFAULT
+    'solo play: the player who doesn't play at all (NON on the options screen), or NO_ABSENT_PLAYER. at most one can be
+    '(the options screen makes sure). the absent player has no cursor, turn, number or score, and all the land is the
+    'other player's (see get_map_ownership). one variable, not a bit per player like FEATURE_PLAYER_1_CPU, since only
+    'two feature bits are left
+    DIM absent_player
+    absent_player = NO_ABSENT_PLAYER
 END
 
 'PROCEDURE init_move_thresholds: sets each player's cursor and boat speeds to the defaults; called once at startup, before
@@ -87,10 +96,22 @@ END
 'RETURNS:
 '   score_to_win, best_of_n_games
 init_victory_settings:  PROCEDURE
-    DIM score_to_win 'the score that wins the game, in 250s (so it fits in 8 bits); 0 for none. not used yet
+    DIM score_to_win 'the score that wins the game, in units of SCORE_TO_WIN_UNIT (250, so it fits in 8 bits); 0 for none (see end_turn)
     DIM best_of_n_games 'how many games in a tournament: 0 (none), 3, 5, 7 or 9. not used yet
     score_to_win = 0
     best_of_n_games = 0
+END
+
+'PROCEDURE init_map_number: sets the map to the default (the original map); called once at startup, after the title
+'   screen (which uses map_number for its island, see load_map) and before the options screen (see options.bas), which
+'   can change it before the game starts
+'PRECONDITIONS:
+'   none
+'RETURNS:
+'   map_number
+init_map_number:    PROCEDURE
+    DIM map_number 'which map is played: 0 to N_MAPS - 1 (see map_cards in map.bas); MAP_NUMBER_TITLE on the title screen
+    map_number = 0
 END
 
 'PROCEDURE init_player_default_colors: sets each player's color to the default; called once at startup, before the title
@@ -135,18 +156,18 @@ init_cursor:    PROCEDURE
     DIM cur_y(N_PLAYERS)
     DIM last_cur_x(N_PLAYERS)
     DIM last_cur_y(N_PLAYERS)
-    DIM cur_x_move_points(N_PLAYERS)
-    SIGNED cur_x_move_points
-    DIM cur_y_move_points(N_PLAYERS)
-    SIGNED cur_y_move_points
+    DIM #cur_x_move_points(N_PLAYERS)
+    DIM #cur_y_move_points(N_PLAYERS)
     DIM #cur_f(N_PLAYERS)
     DIM mirror_x(N_PLAYERS)
     DIM current_form(N_PLAYERS)
     DIM other_current_form(N_PLAYERS)
+    DIM boat_edge_state(N_PLAYERS) 'for FEATURE_EXACT_LAND_EDGE (see check_boat_land_edge in move-cursor.bas)
 
     FOR i = 0 TO (N_PLAYERS-1)
-        cur_x(i) = cur_starting_x(i)
-        cur_y(i) = cur_starting_y(i)
+        boat_edge_state(i) = 0
+        cur_x(i) = cur_starting_x(map_number * N_PLAYERS + i)
+        cur_y(i) = cur_starting_y(map_number * N_PLAYERS + i)
 
         #cur_f(i) = CARD_BASELINE + player_color_low_bits(i) + CARD_NUM_CURSOR * CARD_MULT
 
@@ -157,8 +178,8 @@ init_cursor:    PROCEDURE
         current_form(i) = FORM_CURSOR
         other_current_form(i XOR 1) = FORM_CURSOR
 
-        cur_x_move_points(i) = 0
-        cur_y_move_points(i) = 0
+        #cur_x_move_points(i) = 0
+        #cur_y_move_points(i) = 0
     NEXT i
 END
 
@@ -167,7 +188,11 @@ init_player_stats:  PROCEDURE
     DIM #money(N_PLAYERS)
     DIM #score(N_PLAYERS) 'also borrowed by the parameters screen (see game-params.bas)
     DIM #population(N_PLAYERS)
-    DIM #last_turns_score(N_PLAYERS)
+    DIM #last_turns_score(N_PLAYERS) 'low byte: last turn's score; high byte: the one before (see score_turn in end-turn.bas)
+    DIM #gold_this_turn(N_PLAYERS) 'gold earned this turn, for the GDP score (the original's RGLD, which is 8 bits; 16 here, since the Wompus, the pirate
+    'bounty and level 2 crops' double rain gold could take it past 255); see end-turn.bas
+    DIM pt_damaged(N_PLAYERS) 'each player's damaged PT boat, if any: PT_DAMAGED_NONE, PT_DAMAGED_STEERED, or a parked one's square (see pirate_bounty_tic); one at a time
+    DIM fish_caught_this_turn(N_PLAYERS) 'fish caught this turn (up to 255), for the food score with FEATURE_FISH_CATCH_FOOD; see end-turn.bas
     DIM anim_frame(N_PLAYERS)
     DIM anim_frame_timer(N_PLAYERS)
 
@@ -176,6 +201,9 @@ init_player_stats:  PROCEDURE
         #score(i) = 0
         #population(i) = STARTING_POPULATION
         #last_turns_score(i) = 0
+        #gold_this_turn(i) = 0
+        fish_caught_this_turn(i) = 0
+        pt_damaged(i) = PT_DAMAGED_NONE
         anim_frame(i) = 0
         anim_frame_timer(i) = 0
     NEXT i
@@ -187,6 +215,9 @@ init_game_stats:  PROCEDURE
     DIM seconds_per_turn
     DIM seconds_left 'also borrowed by the screens before the game (see title.bas, options.bas, game-params.bas)
     DIM last_seconds_left
+    DIM turns_in_term 'the term of office's number of turns, as set (turns_left counts down from it), for the Wompus (see wompus_caught)
+    DIM wompus_index 'the Wompus's square, or WOMPUS_NONE if there's none out (see wompus.bas)
+    DIM wompus_timer 'how long it stays in this spot, or out of sight before the next, in units of 4 frames (see WOMPUS_HIDDEN)
 
     'turns_left and seconds_per_turn are set by game_params_screen
     seconds_left = seconds_per_turn
@@ -197,6 +228,8 @@ init_misc:  PROCEDURE
     CONST #NEGATE_COLOR_STACK_BG_SHIFT = &1101111111111111
     DIM #tmp_frame
     UNSIGNED #tmp_frame
+    DIM player_turn 'whose turn it is this pass of game_loop (see PLAYER_TURN_PASSES)
+    player_turn = 0
     #tmp_frame = 0
     CONST BACKTAB_OUT_OF_BOUNDS_INDEX = 240
     DIM dying_boat_backtab_index 'also borrowed by the options and parameters screens (see options.bas, game-params.bas)
@@ -215,10 +248,7 @@ init_misc:  PROCEDURE
     DIM #col(N_PLAYERS) 'collision data
     DIM sprite_index(N_PLAYERS)
     DIM other_sprite_index(N_PLAYERS)
-    DIM should_show_score(N_PLAYERS)
-    DIM should_show_population(N_PLAYERS)
-    DIM should_show_last_turns_score(N_PLAYERS)
-    DIM side_button_state(N_PLAYERS)
+    DIM side_button_state(N_PLAYERS) 'which side buttons are held (see get_side_button_state); update_status_bar shows a number by it
     DIM last_num_key_pressed(N_PLAYERS) 'also borrowed by the title and parameters screens (see title.bas, game-params.bas)
     DIM registered_command(N_PLAYERS) 'also borrowed by the options and parameters screens (see options.bas, game-params.bas)
     DIM key_pressed(N_PLAYERS) 'also borrowed by the screens before the game (see title.bas, options.bas, game-params.bas)
@@ -227,12 +257,15 @@ init_misc:  PROCEDURE
         sprite_index(i) = PLAYER_SPRITE_FIRST + i
         other_sprite_index(i) = PLAYER_SPRITE_FIRST + (i XOR 1)
     NEXT i
+    IF absent_player <> NO_ABSENT_PLAYER THEN 'solo play: no cursor for the absent player (game_loop doesn't draw it either)
+        SPRITE PLAYER_SPRITE_FIRST + absent_player, 0, 0, 0
+    END IF
 END
 
 init_dock_map_indexes:  PROCEDURE
     DIM dock_map_index(N_PLAYERS)
 
     FOR i = 0 TO (N_PLAYERS-1)
-        dock_map_index(i) = 20*build_dock_y(i) + build_dock_x(i)
+        dock_map_index(i) = 20*build_dock_y(map_number * N_PLAYERS + i) + build_dock_x(map_number * N_PLAYERS + i)
     NEXT i
 END

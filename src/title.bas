@@ -36,25 +36,6 @@ title_name_cardnums:
 '   seconds_left: time until the destroyed letters start coming back, in units of 2 frames; 0 if no letter is gone.
 '       there's just this one timer: each letter destroyed starts it over, and when it's up, all the gone letters come back together
 
-'title_cards: like map_cards, the cards for the whole screen: a sideways oval island in the middle of the sea,
-'made of the same land cards as the game's islands. it's 5 rows tall and centered on column 9, so the name
-'(row 6, columns 6-12) is in the middle of it. cards with a ragged edge only have water on that side; where there's
-'land next to a card, that side is solid (e.g. only MM is used for the top edge, since its bottom is solid), so
-'there are no gaps inside the island
-title_cards:
-    DATA OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO
-    DATA OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO
-    DATA OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO
-    DATA OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO
-    DATA OO,OO,OO,OO,OO,OO,OO,AA,OO,GG,BB,OO,OO,OO,OO,OO,OO,OO,OO,OO
-    DATA OO,OO,OO,OO,GG,MM,MM,XX,MM,XX,XX,MM,MM,MM,BB,OO,OO,OO,OO,OO
-    DATA OO,OO,OO,GG,XX,XX,XX,XX,XX,XX,XX,XX,XX,XX,XX,BB,OO,OO,OO,OO
-    DATA OO,OO,OO,OO,EE,FF,XX,XX,XX,XX,XX,XX,XX,QQ,II,OO,OO,OO,OO,OO
-    DATA OO,OO,OO,OO,OO,OO,EE,FF,QQ,FF,XX,QQ,II,OO,OO,OO,OO,OO,OO,OO
-    DATA OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,HH,OO,OO,OO,OO,OO,OO,OO,OO,OO
-    DATA OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO
-    DATA OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO,OO
-
 'title_color_bar_bitmap: same as GROM card 164 (right half filled). pastel colors (8-15) only work on GRAM cards in
 'color stack mode; on a GROM card the high color bit (bit 12) switches the card to colored squares mode instead
 title_color_bar_bitmap:
@@ -80,22 +61,24 @@ title_screen:   PROCEDURE
     CLS
     MODE 0, BLUE, TAN, BLUE, TAN 'same as the game screen (see init)
     WAIT
-    DEFINE CARD_NUM_LAND, 16, land_bitmaps 'land cards, since init (which also loads them) hasn't run yet
-    WAIT
-    DEFINE CARD_NUM_LAND_2, 1, land_bitmaps_2
-    WAIT
     DEFINE CARD_NUM_TITLE_COLOR_BAR, 1, title_color_bar_bitmap
     WAIT
     DEFINE CARD_NUM_DESTROY_BUILDING_ANIM, 6, destroy_building_anim_bitmaps
     WAIT
+    DEFINE CARD_NUM_FISH, 5, sea_bitmaps 'fish and pirates sail by, like in the game (see sea.bas)
+    WAIT
+    DEFINE CARD_NUM_DESTROY_FISHING_BOAT_ANIM, 5, destroy_fishing_boat_anim_bitmaps 'for a pirate a hurricane sinks
+    WAIT
     GOSUB init_weather
     GOSUB init_destroy_building_anims
+    GOSUB init_sea
 
-    SCREEN title_cards
+    map_number = MAP_NUMBER_TITLE 'the island is drawn like a map, from map_cards (init_map_number then sets the map to play)
+    GOSUB load_map
 
     PRINT AT TITLE_POS_PRESENTER COLOR WHITE, "Mark W presents"
     PRINT AT TITLE_POS_REMAKE COLOR WHITE, "a 2026 remake"
-    PRINT AT TITLE_POS_OPTIONS COLOR WHITE, "0 = OPTIONS"
+    PRINT AT TITLE_POS_OPTIONS COLOR TAN, "0 = OPTIONS"
 
     'name in black (color 0, so just the card) on the island, with no letter gone
     FOR i = 0 TO (TITLE_N_LETTERS-1)
@@ -124,12 +107,13 @@ title_screen:   PROCEDURE
     PLAY VOLUME 15 'full volume; the IntyBASIC manual says volume starts at 0 (silence)
     PLAY title_music
 
-    'wait for any input on either controller, with weather moving over the island like in the game
+    'wait for any input on either controller, with weather, fish and pirates moving over the island like in the game
     DO
-        GOSUB show_weather_sprites
-        GOSUB update_weather
+        GOSUB update_weather 'which puts the weather's sprites on screen when they change (and update_sea the sea's)
+        GOSUB update_sea 'after update_weather, whose timers it shares
         GOSUB update_destroy_building_anims
         GOSUB update_title_letters
+        GOSUB update_title_options_color
         WAIT
     LOOP WHILE CONT = 0
 
@@ -140,8 +124,8 @@ title_screen:   PROCEDURE
     '3 WAITs in a row, so it isn't known yet on the frame the press is first seen in CONT
     last_num_key_pressed(0) = KEY_NOTHING '(borrowed; see game-params.bas) the key seen so far
     DO
-        GOSUB show_weather_sprites
-        GOSUB update_weather
+        GOSUB update_weather 'which puts the weather's sprites on screen when they change (and update_sea the sea's)
+        GOSUB update_sea 'after update_weather, whose timers it shares
         GOSUB update_destroy_building_anims
         GOSUB update_title_letters
         WAIT
@@ -152,9 +136,29 @@ title_screen:   PROCEDURE
     LOOP WHILE CONT <> 0
     key_pressed(0) = last_num_key_pressed(0)
 
-    'take the weather off the screen, so it doesn't stay frozen over the next screen
+    'take the weather, fish and pirates off the screen, so they don't stay frozen over the next screen
     GOSUB init_weather
     GOSUB show_weather_sprites
+    GOSUB init_sea
+    GOSUB show_sea_sprites
+END
+
+'PROCEDURE update_title_options_color: every 512 frames (about 8.5 seconds, or 10 on a PAL console), "0 = OPTIONS"
+'   changes to a random color: one of the 8 that GROM text can be in color stack mode, but not blue, the sea it's on.
+'   it goes by IntyBASIC's own frame counter (FRAME), so it needs no variable of its own; it can be the same color again
+'PRECONDITIONS:
+'   the title screen is drawn (see title_screen)
+'RETURNS:
+'   nothing
+update_title_options_color: PROCEDURE
+    IF FRAME AND 511 THEN 'not the frame for it
+        RETURN
+    END IF
+    tmp1 = RANDOM(7) 'tmp1 is the color: 0-6, then blue skipped
+    IF tmp1 >= BLUE THEN
+        tmp1 = tmp1 + 1
+    END IF
+    PRINT AT TITLE_POS_OPTIONS COLOR tmp1, "0 = OPTIONS"
 END
 
 'PROCEDURE title_weather_hit_letter: weather i is over the card at map_index on the title screen; if it's a letter of the

@@ -79,3 +79,26 @@ build_bitmaps:
 	BITMAP ".XXXXXX."
 	BITMAP "........"
 	BITMAP "........"
+
+'upgraded_bitmaps: the level 2 buildings (FEATURE_BUILDING_UPGRADES), loaded into CARD_NUM_CROPS_2 and CARD_NUM_HOUSE_2;
+'they're drawn in the same colors as level 1 (see build_colors)
+upgraded_bitmaps:
+    'a level 2 crop: three rows of smaller plants, like a bigger farm seen from farther away
+    BITMAP ".X..X..X"
+    BITMAP "X..X..X."
+    BITMAP "..X..X.."
+    BITMAP ".X..X..X"
+    BITMAP "X..X..X."
+    BITMAP "..X..X.."
+    BITMAP ".X..X..X"
+    BITMAP "X..X..X."
+
+    'a level 2 house: a taller building with a square top, rows of windows, and a door in the middle of the front
+    BITMAP ".XXXXXX."
+    BITMAP ".XXXXXX."
+    BITMAP ".X.XX.X."
+    BITMAP ".XXXXXX."
+    BITMAP ".X.XX.X."
+    BITMAP ".XXXXXX."
+    BITMAP ".XX..XX."
+    BITMAP ".XXXXXX."

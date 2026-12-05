@@ -69,9 +69,14 @@ CONST CHIME_PAL_LAST_GAP_FRAMES = 7
 play_chime_note:    PROCEDURE
     DIM chime_note_frames, chime_gap_frames
 
+    'the game stands still during the chime (see end_turn), but a building crumbling under a rebel from the end of the
+    'turn, the rebel materializing, and lost crops crumbling, play on (in the original, they're already done when the
+    'scores show)
     SOUND SOUND_NOISE_AND_MIX_REGISTER, 0, SOUND_MIX_ALL_TONES
     SOUND SOUND_CHANNEL_ENVELOPE, CHIME_ENVELOPE, CHIME_ENVELOPE_SHAPE
     FOR i = 1 TO chime_note_frames
+        GOSUB update_destroy_building_anims
+        GOSUB update_lost_crops
         WAIT
     NEXT i
 
@@ -79,6 +84,8 @@ play_chime_note:    PROCEDURE
     SOUND SOUND_CHANNEL_B,,0
     SOUND SOUND_CHANNEL_C,,0
     FOR i = 1 TO chime_gap_frames
+        GOSUB update_destroy_building_anims
+        GOSUB update_lost_crops
         WAIT
     NEXT i
 END
@@ -177,6 +184,12 @@ CONST SFX_SMITE     = 1 'a building, crop or rebel is destroyed (original L_5FB6
 CONST SFX_SINK      = 2 'a boat sinks (original L_5FA8)
 CONST SFX_CROP_RAIN = 3 'rain on crops earned a gold bar (original L_5F97)
 CONST SFX_RAZZ      = 4 'invalid input (original X_PLAY_RAZZ2 in the EXEC); played by play_sound_bzzt
+CONST SFX_FISH      = 5 'fishing earned a gold bar (original FISH_PLING), its tones rising every frame
+CONST SFX_WOMPUS_CLICK  = 9 'the Wompus appeared somewhere: its little song, higher the higher up it is (see play_sfx_wompus_click)
+CONST SFX_WOMPUS_CAUGHT = 10 'the Wompus was caught: a very short celebration tune (see play_sfx_wompus_caught)
+CONST SFX_UPGRADE   = 8 'a building was upgraded: a short rising fanfare (see play_sfx_upgrade)
+CONST SFX_CLICK     = 7 'a keypad key was pressed in the game (the EXEC's key click; see play_sfx_click)
+CONST SFX_FISH_HELD = 6 'the same, with its tones held after the first frame (see SFX_FISH_FRAMES)
 
 CONST SFX_FRAMES = 254
 CONST SFX_ENVELOPE = $38F6 '$1F3/$1F7: same for all three
@@ -187,6 +200,11 @@ CONST SFX_MIX_ALL_ON = $00 '$1F8: tones and noise on for all channels, same for 
 CONST SFX_SMITE_PRIORITY     = $82
 CONST SFX_SINK_PRIORITY      = $82
 CONST SFX_CROP_RAIN_PRIORITY = $81
+CONST SFX_FISH_PRIORITY      = $7F 'from the original's sound data
+CONST SFX_WOMPUS_CAUGHT_PRIORITY = $80 'like the other sounds for something the player did
+CONST SFX_WOMPUS_CLICK_PRIORITY = 2 'just above a key click: it doesn't cut off anything else
+CONST SFX_UPGRADE_PRIORITY   = $80 'like the other sounds for something the player did
+CONST SFX_CLICK_PRIORITY     = 1 'the lowest: it doesn't cut off anything, and a razz for the same key press replaces it
 CONST SFX_RAZZ_PRIORITY      = 5 'the original's X_PLAY_RAZZ2 passes 5 to the EXEC's sound player, so it doesn't cut off the sounds above
 
 CONST SFX_SMITE_TONE_A = $26C
@@ -209,11 +227,38 @@ CONST SFX_CROP_RAIN_NOISE_START = $18 'first frame only
 CONST SFX_CROP_RAIN_NOISE = $17 'every frame after the first
 CONST SFX_CROP_RAIN_ENVELOPE_SHAPE = 14 'up, down, up, down... (continue + attack + alternate)
 
+'the fishing "pling" (original FISH_PLING), captured with the jzintv debugger (w 1F0 1FD), four times:
+'- three tones, $0DD, $0CC and $00B, all scaled by the same random amount each time (seen: 0.78, 0.94, 1.38 and 1.25
+'  times), in envelope mode, fading out once ($164F, shape 0); noise period $1F, but noise isn't mixed in
+'- then the tones rise the same way as the crop rain sound's (the original's UC_5F74): each frame, the low byte of each
+'  period goes down by 10, 7 and 15, wrapping around within the low byte (only those registers are written). it starts
+'  in the first frame
+'- in two of the four, the tones only did that twice, both in the first frame, and then held. that comes from the
+'  original's routine also stepping the noise period, which the EXEC sets back each frame: when the routine ran twice
+'  before the EXEC did, the noise wrapped around and the routine switched to stepping the noise down (which isn't
+'  heard) and left the tones alone. which one happens depends on timing, so here it's picked at random, half and half
+'- it lasts 46 frames (45.1 to 46.2 measured), then the EXEC silences the PSG
+CONST SFX_FISH_TONE_A = $0DD
+CONST SFX_FISH_TONE_B = $0CC
+CONST SFX_FISH_TONE_C = $00B
+CONST SFX_FISH_SCALE_MIN = 48 'the random scale, in 64ths: 48 to 88 (0.75 to 1.375 times), covering what was seen
+CONST SFX_FISH_SCALE_RANGE = 41
+CONST SFX_FISH_NTSC_FRAMES = 46
+CONST SFX_FISH_PAL_FRAMES = 38 'the same time at 50 frames/sec
+CONST SFX_FISH_NOISE = $1F
+CONST SFX_FISH_ENVELOPE = $164F
+CONST SFX_FISH_ENVELOPE_SHAPE = 0 'fade out once, then stay silent
+
+'the PSG's low tone period registers, for sounds that change only those, as the original does (see SFX_FISH)
+CONST PSG_CHANNEL_A_LOW = $1F0
+CONST PSG_CHANNEL_B_LOW = $1F1
+CONST PSG_CHANNEL_C_LOW = $1F2
+
 'PROCEDURE init_sfx: no sound effect playing at start
 init_sfx:   PROCEDURE
     DIM sfx_current, sfx_priority, sfx_frame
     DIM sfx_end_frame 'the effect stops on this frame
-    DIM sfx_tone_a, sfx_tone_b, sfx_tone_c 'for the crop rain sound, which changes its tones every frame
+    DIM sfx_tone_a, sfx_tone_b, sfx_tone_c 'for the crop rain and fishing sounds, which change their tones every frame (for fishing, the low bytes)
 
     sfx_current = SFX_NONE
     sfx_priority = 0
@@ -286,6 +331,201 @@ play_sfx_crop_rain: PROCEDURE
     SOUND SOUND_CHANNEL_ENVELOPE, SFX_ENVELOPE, SFX_CROP_RAIN_ENVELOPE_SHAPE
 END
 
+'PROCEDURE play_sfx_fish: starts the sound for fishing earning a gold bar (see add_fish_catch)
+play_sfx_fish:  PROCEDURE
+    IF sfx_current <> SFX_NONE THEN
+        IF SFX_FISH_PRIORITY <= sfx_priority THEN
+            RETURN
+        END IF
+    END IF
+
+    sfx_priority = SFX_FISH_PRIORITY
+    sfx_frame = 0
+    IF NTSC THEN
+        sfx_end_frame = SFX_FISH_NTSC_FRAMES
+    ELSE
+        sfx_end_frame = SFX_FISH_PAL_FRAMES
+    END IF
+
+    'the tones, all scaled by the same random amount (tmp1, in 64ths; see SFX_FISH_SCALE_MIN). the low bytes are kept
+    '(an 8-bit variable keeps just the low byte), since only they change from here on. each is worked out twice, rather
+    'than keeping it in a 16-bit variable, as those are scarce and this only happens on a gold bar
+    tmp1 = SFX_FISH_SCALE_MIN + RANDOM(SFX_FISH_SCALE_RANGE)
+    sfx_tone_a = (SFX_FISH_TONE_A * tmp1) / 64
+    sfx_tone_b = (SFX_FISH_TONE_B * tmp1) / 64
+    sfx_tone_c = (SFX_FISH_TONE_C * tmp1) / 64
+    SOUND SOUND_CHANNEL_A, (SFX_FISH_TONE_A * tmp1) / 64, SOUND_ENVELOPE_ENABLE
+    SOUND SOUND_CHANNEL_B, (SFX_FISH_TONE_B * tmp1) / 64, SOUND_ENVELOPE_ENABLE
+    SOUND SOUND_CHANNEL_C, (SFX_FISH_TONE_C * tmp1) / 64, SOUND_ENVELOPE_ENABLE
+    SOUND SOUND_NOISE_AND_MIX_REGISTER, SFX_FISH_NOISE, SOUND_MIX_ALL_TONES
+    SOUND SOUND_CHANNEL_ENVELOPE, SFX_FISH_ENVELOPE, SFX_FISH_ENVELOPE_SHAPE
+
+    'the first frame's rise: once, to keep rising every frame; or twice, to hold after this (see SFX_FISH)
+    GOSUB fish_sfx_step
+    IF RANDOM(2) THEN
+        sfx_current = SFX_FISH
+    ELSE
+        sfx_current = SFX_FISH_HELD
+        GOSUB fish_sfx_step
+    END IF
+END
+
+'PROCEDURE fish_sfx_step: the fishing sound's tones rise a step: the low byte of each period goes down, wrapping around
+'   within the low byte, and only the low registers are written (see SFX_FISH)
+fish_sfx_step:  PROCEDURE
+    sfx_tone_a = sfx_tone_a - SFX_CROP_RAIN_TONE_A_STEP 'the same steps as crop rain's (the same routine in the original)
+    sfx_tone_b = sfx_tone_b - SFX_CROP_RAIN_TONE_B_STEP
+    sfx_tone_c = sfx_tone_c - SFX_CROP_RAIN_TONE_C_STEP
+    POKE PSG_CHANNEL_A_LOW, sfx_tone_a
+    POKE PSG_CHANNEL_B_LOW, sfx_tone_b
+    POKE PSG_CHANNEL_C_LOW, sfx_tone_c
+END
+
+'the upgrade fanfare (not in the original): a quick rising arpeggio, C, E, G, then high C held and fading, like a little
+'"ta-da". channel A plays the notes and channel B the same an octave lower, for a fuller sound. tone periods are for NTSC
+'(3579545 / 32 / the note's frequency), like the chime's
+CONST SFX_UPGRADE_NOTE_FRAMES = 4 'each of the first 3 notes
+CONST SFX_UPGRADE_LAST_NOTE = 3 'the high C, which is held
+CONST SFX_UPGRADE_FRAMES = 26 'the 3 quick notes (12 frames), then the last one fading out over the rest
+CONST SFX_UPGRADE_VOLUME = 13
+upgrade_tones_a: 'C5, E5, G5, C6
+    DATA $0D6, $0AA, $08F, $06B
+upgrade_tones_b: 'an octave lower: C4, E4, G4, C5
+    DATA $1AC, $153, $11D, $0D6
+
+'PROCEDURE play_sfx_upgrade: starts the upgrade fanfare (see upgrade_at_cursor)
+play_sfx_upgrade:   PROCEDURE
+    IF sfx_current <> SFX_NONE THEN
+        IF SFX_UPGRADE_PRIORITY <= sfx_priority THEN
+            RETURN
+        END IF
+    END IF
+
+    sfx_current = SFX_UPGRADE
+    sfx_priority = SFX_UPGRADE_PRIORITY
+    sfx_frame = 0
+    sfx_end_frame = SFX_UPGRADE_FRAMES
+    SOUND SOUND_NOISE_AND_MIX_REGISTER, SOUND_EXEC_NOISE, SOUND_MIX_ALL_TONES
+    SOUND SOUND_CHANNEL_A, upgrade_tones_a(0), SFX_UPGRADE_VOLUME
+    SOUND SOUND_CHANNEL_B, upgrade_tones_b(0), SFX_UPGRADE_VOLUME
+    SOUND SOUND_CHANNEL_C,,0
+END
+
+'PROCEDURE upgrade_sfx_step: the upgrade fanfare's next frame (see update_sfx): the next note every
+'   SFX_UPGRADE_NOTE_FRAMES frames, then the last one held, getting quieter each frame
+upgrade_sfx_step:   PROCEDURE
+    IF sfx_frame < SFX_UPGRADE_LAST_NOTE * SFX_UPGRADE_NOTE_FRAMES THEN
+        IF sfx_frame % SFX_UPGRADE_NOTE_FRAMES = 0 THEN 'the next note
+            tmp1 = sfx_frame / SFX_UPGRADE_NOTE_FRAMES
+            SOUND SOUND_CHANNEL_A, upgrade_tones_a(tmp1), SFX_UPGRADE_VOLUME
+            SOUND SOUND_CHANNEL_B, upgrade_tones_b(tmp1), SFX_UPGRADE_VOLUME
+        END IF
+    ELSE 'the high C: tmp1 is its volume, fading by 1 a frame
+        tmp1 = SFX_UPGRADE_VOLUME - (sfx_frame - SFX_UPGRADE_LAST_NOTE * SFX_UPGRADE_NOTE_FRAMES)
+        SOUND SOUND_CHANNEL_A, upgrade_tones_a(SFX_UPGRADE_LAST_NOTE), tmp1
+        SOUND SOUND_CHANNEL_B, upgrade_tones_b(SFX_UPGRADE_LAST_NOTE), tmp1
+    END IF
+END
+
+'the Wompus's sounds (FEATURE_WOMPUS; see wompus.bas), not in the original
+'its song: a little 3-note tune, one of two at random, as if it's singing, each time it pops up. the pitch goes by the
+'row it's on (sfx_tone_a: the base tone period; see wompus_show); each note's period is the base times its number in
+'16ths (smaller is higher): "hoo-hee-hoo" (root, a fourth up, root) or "hoo-hee-hii" (root, a third up, a fifth up)
+CONST WOMPUS_SONG_NOTES = 3
+CONST WOMPUS_SONG_NOTE_FRAMES = 5
+CONST WOMPUS_SONG_VOLUME = 11 'of 15
+wompus_song_notes: '2 tunes of WOMPUS_SONG_NOTES notes each
+    DATA 16, 12, 16
+    DATA 16, 13, 11
+'its catch tune: a very short celebration, "da-da-da-da-da-DAA": quick notes up and down a high C chord, then the C
+'above, held and fading. channel A plays the tune and channel B the same an octave lower. tone periods are for NTSC
+'(3579545 / 32 / the note's frequency), like the chime's
+CONST WOMPUS_TUNE_NOTES = 6
+CONST WOMPUS_TUNE_NOTE_FRAMES = 3 'each note but the last
+CONST WOMPUS_TUNE_FRAMES = 28 'the first 5 notes (15 frames), then the last one fading out over the rest
+CONST WOMPUS_TUNE_VOLUME = 13
+wompus_tune_a: 'C6, E6, G6, E6, G6, C7
+    DATA $06B, $055, $047, $055, $047, $035
+wompus_tune_b: 'an octave lower
+    DATA $0D6, $0AA, $08F, $0AA, $08F, $06B
+
+'PROCEDURE play_sfx_wompus_click: starts the Wompus's song (see above); sfx_tone_b keeps which tune it is (0 or 1)
+'PARAMETERS:
+'   sfx_tone_a: the base tone period (see wompus_show)
+play_sfx_wompus_click:  PROCEDURE
+    IF sfx_current <> SFX_NONE THEN
+        IF SFX_WOMPUS_CLICK_PRIORITY <= sfx_priority THEN
+            RETURN
+        END IF
+    END IF
+
+    sfx_current = SFX_WOMPUS_CLICK
+    sfx_priority = SFX_WOMPUS_CLICK_PRIORITY
+    sfx_frame = 0
+    sfx_end_frame = WOMPUS_SONG_NOTES * WOMPUS_SONG_NOTE_FRAMES
+    sfx_tone_b = RANDOM(2)
+    SOUND SOUND_NOISE_AND_MIX_REGISTER, SOUND_EXEC_NOISE, SOUND_MIX_TONE_A_ONLY
+    GOSUB wompus_song_note
+END
+
+'PROCEDURE wompus_song_note: plays the song's note for sfx_frame (0, 5 or 10)
+wompus_song_note:   PROCEDURE
+    SOUND SOUND_CHANNEL_A, sfx_tone_a * wompus_song_notes(sfx_tone_b * WOMPUS_SONG_NOTES + sfx_frame / WOMPUS_SONG_NOTE_FRAMES) / 16, WOMPUS_SONG_VOLUME
+END
+
+'PROCEDURE play_sfx_wompus_caught: starts the Wompus's catch tune (see above)
+play_sfx_wompus_caught: PROCEDURE
+    IF sfx_current <> SFX_NONE THEN
+        IF SFX_WOMPUS_CAUGHT_PRIORITY <= sfx_priority THEN
+            RETURN
+        END IF
+    END IF
+
+    sfx_current = SFX_WOMPUS_CAUGHT
+    sfx_priority = SFX_WOMPUS_CAUGHT_PRIORITY
+    sfx_frame = 0
+    sfx_end_frame = WOMPUS_TUNE_FRAMES
+    SOUND SOUND_NOISE_AND_MIX_REGISTER, SOUND_EXEC_NOISE, SOUND_MIX_ALL_TONES
+    SOUND SOUND_CHANNEL_A, wompus_tune_a(0), WOMPUS_TUNE_VOLUME
+    SOUND SOUND_CHANNEL_B, wompus_tune_b(0), WOMPUS_TUNE_VOLUME
+    SOUND SOUND_CHANNEL_C,,0
+END
+
+'PROCEDURE wompus_tune_step: the catch tune's next frame (see update_sfx): the next note every WOMPUS_TUNE_NOTE_FRAMES
+'   frames, then the last one held, getting quieter each frame (tmp1 is the note, then the volume)
+wompus_tune_step:   PROCEDURE
+    IF sfx_frame < (WOMPUS_TUNE_NOTES - 1) * WOMPUS_TUNE_NOTE_FRAMES THEN
+        IF sfx_frame % WOMPUS_TUNE_NOTE_FRAMES = 0 THEN
+            tmp1 = sfx_frame / WOMPUS_TUNE_NOTE_FRAMES
+            SOUND SOUND_CHANNEL_A, wompus_tune_a(tmp1), WOMPUS_TUNE_VOLUME
+            SOUND SOUND_CHANNEL_B, wompus_tune_b(tmp1), WOMPUS_TUNE_VOLUME
+        END IF
+    ELSE
+        tmp1 = WOMPUS_TUNE_VOLUME - (sfx_frame - (WOMPUS_TUNE_NOTES - 1) * WOMPUS_TUNE_NOTE_FRAMES)
+        SOUND SOUND_CHANNEL_A, wompus_tune_a(WOMPUS_TUNE_NOTES - 1), tmp1
+        SOUND SOUND_CHANNEL_B, wompus_tune_b(WOMPUS_TUNE_NOTES - 1), tmp1
+    END IF
+END
+
+'PROCEDURE play_sfx_click: starts the key click (the same sound as play_sound_click), in the background like the other
+'   effects, so the game doesn't stop for it: for a keypad key pressed in the game. the original's header asks the EXEC
+'   to click for key presses (its key-click flag, at $500C)
+play_sfx_click: PROCEDURE
+    IF sfx_current <> SFX_NONE THEN
+        IF SFX_CLICK_PRIORITY <= sfx_priority THEN
+            RETURN
+        END IF
+    END IF
+
+    sfx_current = SFX_CLICK
+    sfx_priority = SFX_CLICK_PRIORITY
+    sfx_frame = 0
+    sfx_end_frame = SOUND_CLICK_FRAMES
+    SOUND SOUND_NOISE_AND_MIX_REGISTER, SOUND_EXEC_NOISE, SOUND_MIX_TONE_A_ONLY
+    SOUND SOUND_CHANNEL_A, SOUND_CLICK_TONE_A, SOUND_ENVELOPE_ENABLE
+    SOUND SOUND_CHANNEL_ENVELOPE, SOUND_CLICK_ENVELOPE, SOUND_CLICK_ENVELOPE_SHAPE
+END
+
 'PROCEDURE play_sound_bzzt: starts the bzzt sound to indicate something negative, such as invalid input
 '   same as the original game's "razz" sound (X_PLAY_RAZZ2 in the EXEC); plays in the background like the other effects, so the game doesn't pause
 play_sound_bzzt:    PROCEDURE
@@ -336,10 +576,20 @@ update_sfx: PROCEDURE
         SOUND SOUND_CHANNEL_B, sfx_tone_b, SOUND_ENVELOPE_ENABLE
         SOUND SOUND_CHANNEL_C, sfx_tone_c, SOUND_ENVELOPE_ENABLE
         SOUND SOUND_NOISE_AND_MIX_REGISTER, SFX_CROP_RAIN_NOISE, SFX_MIX_ALL_ON
+    ELSEIF sfx_current = SFX_FISH THEN
+        GOSUB fish_sfx_step
+    ELSEIF sfx_current = SFX_UPGRADE THEN
+        GOSUB upgrade_sfx_step
+    ELSEIF sfx_current = SFX_WOMPUS_CLICK THEN
+        IF sfx_frame % WOMPUS_SONG_NOTE_FRAMES = 0 THEN
+            GOSUB wompus_song_note 'the next note
+        END IF
+    ELSEIF sfx_current = SFX_WOMPUS_CAUGHT THEN
+        GOSUB wompus_tune_step
     ELSEIF sfx_current = SFX_SMITE OR sfx_current = SFX_SINK THEN
         IF sfx_frame = 1 THEN 'smite and sink: only the noise changes, once, after the first frame
             SOUND SOUND_NOISE_AND_MIX_REGISTER, SFX_SMITE_SINK_NOISE, SFX_MIX_ALL_ON
         END IF
     END IF
-    'razz: nothing changes until it stops
+    'razz, click, and fishing with its tones held: nothing changes until it stops
 END

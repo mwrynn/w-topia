@@ -35,6 +35,9 @@ CONST WEATHER_START_VEL_Y = 4
 
 'movement, from the original
 CONST WEATHER_VEL_CHANGE_CHANCE = 10 '1 in 10 chance per tic, for each weather, of nudging velocity by 1 in a random direction
+'(one RANDOM(WEATHER_VEL_CHANGE_CHANCE) per tic picks which one, if any: each still has its 1 in 10 chance, but two
+'aren't nudged in the same tic, as they could be in the original, about 1 tic in 100; RANDOM takes time, so this
+'saves one per tic. see weather_nudge_index)
 CONST WEATHER_VEL_MULT = 8 'each tic, position (in 1/256 of a pixel) changes by velocity * 8
 CONST WEATHER_KILL_X = 168 'weather is removed once its x reaches this (off the right edge)
 CONST WEATHER_KILL_Y = 104 'weather is removed once its y reaches this (off the bottom edge); going off the left or top wraps around to a large number, so it is removed then too
@@ -57,10 +60,8 @@ init_weather:   PROCEDURE
     DIM weather_type(N_WEATHER)
     DIM #weather_x(N_WEATHER) 'position in 1/256 of a pixel (integer pixel in the upper byte), like the original
     DIM #weather_y(N_WEATHER)
-    DIM weather_vel_x(N_WEATHER)
-    SIGNED weather_vel_x
-    DIM weather_vel_y(N_WEATHER)
-    SIGNED weather_vel_y
+    DIM #weather_vel_x(N_WEATHER)
+    DIM #weather_vel_y(N_WEATHER)
     DIM weather_anim_frame(N_WEATHER)
     DIM weather_anim_frac(N_WEATHER)
     DIM #weather_sprite_x(N_WEATHER) 'what gets passed to SPRITE, computed in update_weather_sprites
@@ -72,6 +73,7 @@ init_weather:   PROCEDURE
     DIM weather_crop_rain(N_PLAYERS) 'crop rain count per player (RCRP in the original)
     DIM weather_card, weather_owner 'for weather_hit_background
     DIM weather_damage_amount 'returned by get_weather_damage
+    DIM weather_nudge_index 'which weather has its velocity nudged this tic, if it's a slot (see WEATHER_VEL_CHANGE_CHANCE)
     DIM weather_on_title '1 while the title screen is up: weather damages the letters of the name instead (see title_weather_hit_letter)
 
     weather_on_title = 0
@@ -118,35 +120,54 @@ update_weather: PROCEDURE
         GOSUB weather_anim
     END IF
 
-    GOSUB update_weather_sprites
+    'the sprites only change with a tic or an animation step; SPRITE's values stay put in between, so only then
+    IF weather_tic_timer = 0 THEN
+        GOSUB update_weather_sprites
+        GOSUB show_weather_sprites
+    ELSEIF weather_anim_timer = 0 THEN
+        GOSUB update_weather_sprites
+        GOSUB show_weather_sprites
+    END IF
 END
 
 'PROCEDURE weather_tic: once per tic: maybe spawn weather, maybe nudge velocities, then move weather (same order as the original)
 weather_tic:    PROCEDURE
-    'maybe spawn new weather
-    IF RANDOM(WEATHER_SPAWN_CHANCE) = 0 THEN
-        GOSUB spawn_weather
+    'maybe spawn new weather; the chance is only rolled when there's a free slot, since a roll with none free does
+    'nothing (and RANDOM takes time). tmp1 is 1 if there's a free slot
+    tmp1 = 0
+    FOR i = 0 TO (N_WEATHER-1)
+        IF weather_type(i) = WEATHER_NONE THEN
+            tmp1 = 1
+        END IF
+    NEXT i
+    IF tmp1 THEN
+        IF RANDOM(WEATHER_SPAWN_CHANCE) = 0 THEN
+            GOSUB spawn_weather
+        END IF
     END IF
+
+    'which one, if any, has its velocity nudged (see WEATHER_VEL_CHANGE_CHANCE); values past the last slot are no nudge
+    weather_nudge_index = RANDOM(WEATHER_VEL_CHANGE_CHANCE)
 
     FOR i = 0 TO (N_WEATHER-1)
         IF weather_type(i) <> WEATHER_NONE THEN
             'maybe nudge velocity by 1 in a random direction (3 = right, 2 = left, 1 = down, 0 = up; same as original)
-            IF RANDOM(WEATHER_VEL_CHANGE_CHANCE) = 0 THEN
+            IF weather_nudge_index = i THEN
                 tmp1 = RANDOM(4)
                 IF tmp1 = 3 THEN
-                    weather_vel_x(i) = weather_vel_x(i) + 1
+                    #weather_vel_x(i) = #weather_vel_x(i) + 1
                 ELSEIF tmp1 = 2 THEN
-                    weather_vel_x(i) = weather_vel_x(i) - 1
+                    #weather_vel_x(i) = #weather_vel_x(i) - 1
                 ELSEIF tmp1 = 1 THEN
-                    weather_vel_y(i) = weather_vel_y(i) + 1
+                    #weather_vel_y(i) = #weather_vel_y(i) + 1
                 ELSE
-                    weather_vel_y(i) = weather_vel_y(i) - 1
+                    #weather_vel_y(i) = #weather_vel_y(i) - 1
                 END IF
             END IF
 
             'move
-            #weather_x(i) = #weather_x(i) + weather_vel_x(i) * WEATHER_VEL_MULT
-            #weather_y(i) = #weather_y(i) + weather_vel_y(i) * WEATHER_VEL_MULT
+            #weather_x(i) = #weather_x(i) + #weather_vel_x(i) * WEATHER_VEL_MULT
+            #weather_y(i) = #weather_y(i) + #weather_vel_y(i) * WEATHER_VEL_MULT
 
             'remove once off screen
             IF (#weather_x(i) / 256) >= WEATHER_KILL_X THEN
@@ -186,8 +207,8 @@ spawn_weather:  PROCEDURE
 
             #weather_x(i) = WEATHER_START_X * 256
             #weather_y(i) = WEATHER_START_Y * 256
-            weather_vel_x(i) = WEATHER_START_VEL_X
-            weather_vel_y(i) = WEATHER_START_VEL_Y
+            #weather_vel_x(i) = WEATHER_START_VEL_X
+            #weather_vel_y(i) = WEATHER_START_VEL_Y
             weather_anim_frame(i) = 0
             weather_anim_frac(i) = WEATHER_ANIM_START_FRAC
             GOSUB load_weather_cards
@@ -202,7 +223,7 @@ END
 'PRECONDITIONS:
 '   i is the weather slot, and the weather is active
 'RETURNS:
-'   weather_damage, weather_crop_rain, #population, #money for the owner, as applicable
+'   weather_damage, weather_crop_rain, #population, #money and #gold_this_turn for the owner, as applicable
 'MODIFIES:
 '   #backtab if a building, crop or rebel is destroyed; dying_boat_backtab_index if a parked boat sinks
 weather_hit_background: PROCEDURE
@@ -242,12 +263,18 @@ weather_hit_background: PROCEDURE
         RETURN
     END IF
     IF weather_card > CARD_NUM_FISHING_BOAT THEN
-        RETURN
+        IF cardnum_is_upgraded(weather_card) = 0 THEN 'a level 2 building counts, though its card comes later
+            RETURN
+        END IF
     END IF
 
     'owner: a parked boat's color, or the land's owner
-    IF weather_card >= CARD_NUM_PT_BOAT THEN
-        IF color_from_backtab(#backtab(map_index)) = player_color(0) THEN
+    IF weather_card >= CARD_NUM_PT_BOAT AND weather_card <= CARD_NUM_FISHING_BOAT THEN
+        IF pt_damaged(0) = map_index THEN 'a damaged parked PT boat may be flashing its other color (see pirate_bounty_tic)
+            weather_owner = 0
+        ELSEIF pt_damaged(1) = map_index THEN
+            weather_owner = 1
+        ELSEIF color_from_backtab(#backtab(map_index)) = player_color(0) THEN
             weather_owner = 0
         ELSE
             weather_owner = 1
@@ -268,7 +295,7 @@ weather_hit_background: PROCEDURE
     END IF
 
     'destroyed!
-    IF weather_card >= CARD_NUM_PT_BOAT THEN
+    IF weather_card >= CARD_NUM_PT_BOAT AND weather_card <= CARD_NUM_FISHING_BOAT THEN
         'parked boat sinks, with the same sinking animation as when a PT boat rams it. only one sinks at a time, so if one
         'is already sinking this boat survives. like the original, the damage total isn't updated when a boat sinks,
         'so the next item touched is destroyed right away
@@ -312,18 +339,26 @@ get_weather_damage: PROCEDURE
     END IF
 END
 
-'PROCEDURE weather_rain_on_crops: counts weather over a crop; every WEATHER_CROP_RAIN_LIMIT times, the owner earns a gold bar
+'PROCEDURE weather_rain_on_crops: counts weather over a crop (twice for a level 2 crop); every WEATHER_CROP_RAIN_LIMIT, the owner earns a gold bar
 'PRECONDITIONS:
 '   weather_card and weather_owner are set (see weather_hit_background)
 weather_rain_on_crops:  PROCEDURE
     IF weather_card <> CARD_NUM_CROPS THEN
-        RETURN
+        IF weather_card <> CARD_NUM_CROPS_2 THEN 'a level 2 crop too
+            RETURN
+        END IF
     END IF
 
-    weather_crop_rain(weather_owner) = weather_crop_rain(weather_owner) + 1
-    IF weather_crop_rain(weather_owner) = WEATHER_CROP_RAIN_LIMIT THEN
-        weather_crop_rain(weather_owner) = 0
+    'a level 2 crop (FEATURE_BUILDING_UPGRADES) counts each tic twice, so it earns twice the gold
+    IF weather_card = CARD_NUM_CROPS_2 THEN
+        weather_crop_rain(weather_owner) = weather_crop_rain(weather_owner) + 2
+    ELSE
+        weather_crop_rain(weather_owner) = weather_crop_rain(weather_owner) + 1
+    END IF
+    IF weather_crop_rain(weather_owner) >= WEATHER_CROP_RAIN_LIMIT THEN '>=: counting by 2 can step past it (WEATHER_CROP_RAIN_LIMIT is even, but a level 1 crop can make it odd first)
+        weather_crop_rain(weather_owner) = weather_crop_rain(weather_owner) - WEATHER_CROP_RAIN_LIMIT 'what's past it carries over
         #money(weather_owner) = #money(weather_owner) + 1
+        #gold_this_turn(weather_owner) = #gold_this_turn(weather_owner) + 1 'earned, for the GDP score (see end-turn.bas)
         GOSUB play_sfx_crop_rain
     END IF
 END
@@ -340,6 +375,9 @@ check_boat_vs_hurricane:    PROCEDURE
         IF current_form(p) <> FORM_FISHING_BOAT THEN
             RETURN
         END IF
+    END IF
+    IF (#col(p) AND WEATHER_COL_BITS) = 0 THEN 'not touching any weather (most of the time), so no need to look closer
+        RETURN
     END IF
 
     FOR i = 0 TO (N_WEATHER-1)
@@ -403,7 +441,8 @@ load_weather_cards: PROCEDURE
     END IF
 END
 
-'PROCEDURE show_weather_sprites: puts the weather sprites on screen (with the values from update_weather_sprites)
+'PROCEDURE show_weather_sprites: puts the weather sprites on screen (with the values from update_weather_sprites); called
+'   by update_weather when they change
 show_weather_sprites:   PROCEDURE
     SPRITE WEATHER_SPRITE_FIRST, #weather_sprite_x(0), #weather_sprite_y(0), #weather_sprite_a(0)
     SPRITE WEATHER_SPRITE_FIRST + 1, #weather_sprite_x(1), #weather_sprite_y(1), #weather_sprite_a(1)

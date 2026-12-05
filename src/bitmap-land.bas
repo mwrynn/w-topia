@@ -1,3 +1,5 @@
+'land_bitmaps: one bitmap for each land kind, in the order of the land kind constants (XX first; see map.bas). a map
+'loads just the ones it uses (see load_map)
 land_bitmaps:
     BITMAP "XXXXXXXX"
     BITMAP "XXXXXXXX"
@@ -137,7 +139,7 @@ land_bitmaps:
     BITMAP "XXXXXXXX"
     BITMAP "XXXXXXXX"
 
-    'north edge 2
+    'north edge 2 (its bottom row is solid: there's always land below a north edge, and a gap there showed as a dot of sea inside the island)
     BITMAP ".XXXX..X"
     BITMAP "XXXXXXXX"
     BITMAP "XXXXXXXX"
@@ -145,7 +147,7 @@ land_bitmaps:
     BITMAP "XXXXXXXX"
     BITMAP "XXXXXXXX"
     BITMAP "XXXXXXXX"
-    BITMAP ".XXXXXXX"
+    BITMAP "XXXXXXXX"
 
     'north edge 3
     BITMAP ".X..XX.X"
@@ -157,7 +159,6 @@ land_bitmaps:
     BITMAP "XX...XXX"
     BITMAP "...XXXXX"
 
-land_bitmaps_2: 'because there is a limit of 16 bitmaps that can be loaded into cards at a time
     'south edge
     BITMAP "XXXXXXXX"
     BITMAP "XXXXXXXX"
@@ -167,3 +168,63 @@ land_bitmaps_2: 'because there is a limit of 16 bitmaps that can be loaded into 
     BITMAP "XX..XXXX"
     BITMAP "XX...XXX"
     BITMAP "X.....XX"
+
+    'west tip (land to the east only)
+    BITMAP "........"
+    BITMAP "......XX"
+    BITMAP "...XXXXX"
+    BITMAP ".XXXXXXX"
+    BITMAP "XXXXXXXX"
+    BITMAP "..XXXXXX"
+    BITMAP "....XXXX"
+    BITMAP "......X."
+
+    'north-south neck (land to the north and south only)
+    BITMAP "XXXXXXX."
+    BITMAP ".XXXXX.."
+    BITMAP "..XXXXX."
+    BITMAP "..XXXX.."
+    BITMAP "...XXXX."
+    BITMAP "..XXXXX."
+    BITMAP ".XXXXXX."
+    BITMAP "XXXXXXXX"
+
+    'southwest corner (land to the north and east only)
+    BITMAP "XXXXXXXX"
+    BITMAP "XXXXXXXX"
+    BITMAP ".XXXXXXX"
+    BITMAP "..XXXXXX"
+    BITMAP ".XXXXXXX"
+    BITMAP "...XXXXX"
+    BITMAP "....XXXX"
+    BITMAP "..X...XX"
+
+    'islet 1 (no land around it)
+    BITMAP "..XXX..."
+    BITMAP ".XXXXXX."
+    BITMAP "XXXXXXX."
+    BITMAP "XXXXXXXX"
+    BITMAP ".XXXXXXX"
+    BITMAP "XXXXXXX."
+    BITMAP ".XXXXX.."
+    BITMAP "...XX..."
+
+    'islet 2 (no land around it)
+    BITMAP "...XX.X."
+    BITMAP ".XXXXXX."
+    BITMAP ".XXXXXXX"
+    BITMAP "XXXXXXXX"
+    BITMAP "XXXXXXX."
+    BITMAP ".XXXXXXX"
+    BITMAP "..XXXXX."
+    BITMAP "..X....."
+
+    'south edge 2 (land to the north, west and east)
+    BITMAP "XXXXXXXX"
+    BITMAP "XXXXXXXX"
+    BITMAP "XXXXXXXX"
+    BITMAP "XXXXXXXX"
+    BITMAP "XXXXXXXX"
+    BITMAP "XXXXX.XX"
+    BITMAP ".XXX...X"
+    BITMAP "..X....."
